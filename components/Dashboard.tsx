@@ -18,6 +18,7 @@ import Config from "./screens/Config";
 import ContasPagar from "./screens/ContasPagar";
 import LinkBioPainel from "./screens/LinkBio";
 import Treinamentos from "./screens/Treinamentos";
+import { pedirAbaConfig } from "@/lib/abaConfig";
 import EncAutoatendimento from "./screens/EncAutoatendimento";
 import EncCrm from "./screens/EncCrm";
 import EncContatos from "./screens/EncContatos";
@@ -106,11 +107,13 @@ function Gate() {
   const [linkId] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tarefa")));
   const [linkTalento] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("talento")));
   const [linkPedido] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("pedido")));
+  // ?config=<aba> abre Configurações já na aba (ex.: ?config=lojas → horário de cada loja).
+  const [linkConfig] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("config")));
   const [denied, setDenied] = useState(false);
   const handledRef = useRef(false);
 
   useEffect(() => {
-    if (!authReady || !authed || !hydrated || (!linkId && !linkTalento && !linkPedido) || handledRef.current) return;
+    if (!authReady || !authed || !hydrated || (!linkId && !linkTalento && !linkPedido && !linkConfig) || handledRef.current) return;
     handledRef.current = true;
     if (linkId) {
       const t = tasks.find((x) => x.id === linkId);
@@ -124,9 +127,12 @@ function Gate() {
       const p = pedidos.find((x) => x.id === linkPedido);
       if (p && canAccessPage("pedidos")) { goto("pedidos"); setPedidoDetailOpen(linkPedido); }
       else setDenied(true);
+    } else if (linkConfig) {
+      if (canAccessPage("config")) { pedirAbaConfig(linkConfig); goto("config"); }
+      else setDenied(true);
     }
     if (typeof window !== "undefined") window.history.replaceState(null, "", window.location.pathname);
-  }, [authReady, authed, hydrated, linkId, linkTalento, linkPedido, tasks, talentos, pedidos, canAccessPage, goto, setTaskDetailOpen, setTalentoDetailOpen, setPedidoDetailOpen]);
+  }, [authReady, authed, hydrated, linkId, linkTalento, linkPedido, linkConfig, tasks, talentos, pedidos, canAccessPage, goto, setTaskDetailOpen, setTalentoDetailOpen, setPedidoDetailOpen]);
 
   if (!authReady) return <Carregando />;
   if (!hasSession) return <Login />;

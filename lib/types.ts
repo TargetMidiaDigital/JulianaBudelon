@@ -122,7 +122,7 @@ export type Unidade = {
   operacao?: boolean; // aparece na operação
   retirada?: boolean; // aceita retirada de encomendas
   endereco?: string; // aparece para o cliente na retirada
-  horarios?: Record<string, { ativo: boolean; intervalos: { inicio: string; fim: string }[] }> | null; // funcionamento (sem = horários gerais)
+  horarios?: Record<string, { ativo: boolean; intervalos: { inicio: string; fim: string }[] }> | null; // funcionamento (retirada só dentro dele)
   ordem?: number;
 };
 

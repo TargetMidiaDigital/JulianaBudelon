@@ -100,14 +100,16 @@ export default function ConfigEditor({ editavel }: { editavel: boolean }) {
               <div style={css("flex:1; min-width:0;")}>
                 <div style={css("font-size:13.5px; font-weight:800;")}>{u.nome}</div>
                 <div style={css(`font-size:12.5px; color:${u.endereco ? "#5B6472" : "#B6BAC4"}; margin-top:2px;`)}>{u.endereco || "sem endereço"}</div>
-                <div style={css("font-size:12.5px; color:#7A8090; margin-top:2px;")}>Funcionamento: {u.horarios ? resumoHorario(u.horarios) : "usa os horários gerais de retirada (abaixo)"}</div>
+                {u.horarios
+                  ? <div style={css("font-size:12.5px; color:#7A8090; margin-top:2px;")}>Funcionamento: {resumoHorario(u.horarios)}</div>
+                  : <div style={css("font-size:12.5px; color:#B4232A; font-weight:600; margin-top:2px;")}>Sem horário de funcionamento: o cliente não consegue marcar a retirada aqui.</div>}
               </div>
             </div>
           ))}
           {c.unidades.some((u) => !u.ativo) && <div style={css("font-size:12px; color:#9398A6;")}>Sem retirada: {c.unidades.filter((u) => !u.ativo).map((u) => u.nome).join(", ")}.</div>}
           <div className="m-wrap" style={css("display:flex; align-items:center; gap:10px; margin-top:2px;")}>
             <span style={css("font-size:12px; color:#7A8090; flex:1; min-width:200px; line-height:1.45;")}>As lojas, o endereço, o horário e quais aceitam retirada ficam em <b>Configurações → Lojas</b> — o mesmo cadastro da operação e das vagas.</span>
-            {isAdmin && <Botao onClick={() => { pedirAbaConfig("lojas"); goto("config"); }}>Editar lojas</Botao>}
+            {isAdmin && <Botao onClick={() => { pedirAbaConfig("lojas"); goto("config"); }}>Editar lojas e horários</Botao>}
           </div>
         </div>
       </Cartao>
@@ -115,14 +117,15 @@ export default function ConfigEditor({ editavel }: { editavel: boolean }) {
       <Cartao titulo="Entrega" sub="Levar o pedido até o cliente" icone={<><path d="M1 6h13v10H1zM14 10h4l3 3v3h-7" /><circle cx="5.5" cy="17.5" r="1.8" /><circle cx="17.5" cy="17.5" r="1.8" /></>}
         direita={<Chave ligado={c.entregaAtiva} onChange={(v) => !ro && mudar({ entregaAtiva: v })} />}>
         {c.entregaAtiva ? (
-          <Param rotulo="Taxa de entrega" dica="Somada ao total só quando o cliente escolhe entrega. Zero = entrega grátis." unidade="R$">
-            <input disabled={ro} type="number" min={0} step="0.01" value={Number.isNaN(c.taxaEntrega) ? "" : c.taxaEntrega} onChange={(e) => mudar({ taxaEntrega: num(e.target.value) })} style={css(campo("width:110px;"))} />
-          </Param>
+          <>
+            <Param rotulo="Taxa de entrega" dica="Somada ao total só quando o cliente escolhe entrega. Zero = entrega grátis." unidade="R$">
+              <input disabled={ro} type="number" min={0} step="0.01" value={Number.isNaN(c.taxaEntrega) ? "" : c.taxaEntrega} onChange={(e) => mudar({ taxaEntrega: num(e.target.value) })} style={css(campo("width:110px;"))} />
+            </Param>
+            <div style={css("font-size:13px; font-weight:800; margin:14px 0 2px;")}>Horários de entrega</div>
+            <div style={css("font-size:12px; color:#9398A6; margin-bottom:4px;")}>Quando o cliente pode receber. A retirada segue o horário de cada loja.</div>
+            <EditorJanelas janelas={c.janelas} intervaloMin={c.intervaloMin} ro={ro} onChange={(janelas) => mudar({ janelas })} />
+          </>
         ) : <div style={css("font-size:12.5px; color:#9398A6; font-style:italic;")}>Entrega desligada — o cliente só vê a opção de retirada.</div>}
-      </Cartao>
-
-      <Cartao titulo="Horários gerais de entrega e retirada" sub="Valem para a entrega e para as lojas sem horário próprio" icone={<><circle cx="12" cy="12" r="9" /><path d="M12 7.5V12l3 2" /></>}>
-        <EditorJanelas janelas={c.janelas} intervaloMin={c.intervaloMin} ro={ro} onChange={(janelas) => mudar({ janelas })} />
       </Cartao>
 
       <Cartao titulo="Regras do pedido" sub="Antecedência, intervalo entre horários e quantidade" icone={<path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />}>
@@ -211,7 +214,7 @@ function AddLink({ onClick, children, sem }: { onClick: () => void; children: Re
   );
 }
 
-/** Editor de horários por dia da semana (blocos início–fim), usado nos horários gerais e no funcionamento de cada loja. */
+/** Editor de horários por dia da semana (blocos início–fim), usado nos horários de entrega e no funcionamento de cada loja. */
 export function EditorJanelas({ janelas, intervaloMin, fimIncluso = true, ro, onChange }: { janelas: Record<DiaKey, JanelaDia>; intervaloMin: number; fimIncluso?: boolean; ro: boolean; onChange: (j: Record<DiaKey, JanelaDia>) => void }) {
   const mudarDia = (k: DiaKey, f: (d: JanelaDia) => JanelaDia) => onChange({ ...janelas, [k]: f(janelas[k] ?? { ativo: false, intervalos: [] }) });
   return (

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { css } from "@/lib/css";
 import { BRAND } from "@/lib/theme";
 import { corDoLocal } from "@/lib/estoque";
-import { resumoHorario, useEncomendas, type DiaKey, type JanelaDia } from "@/lib/encomendas";
+import { HORARIO_LOJA_PADRAO, resumoHorario, useEncomendas, type DiaKey, type JanelaDia } from "@/lib/encomendas";
 import type { Unidade } from "@/lib/types";
 import { useApp } from "../store";
 import { Svg } from "../ui/Svg";
@@ -182,18 +182,16 @@ function LojaForm({ loja, onClose, onSalvar }: { loja: Unidade | null; onClose: 
             <span style={css(rot)}>Onde a loja aparece</span>
             {chave("Operação", "Lista de Reposição, Produção, Expedição, Lojas, Estoque, Indicadores e filtros.", !!f.operacao, (v) => setF({ ...f, operacao: v }))}
             {chave("Vagas", "RH → Vagas e a página pública “Trabalhe conosco”. Desligada, some do hub (o link continua abrindo, avisando que não há vagas).", f.ativa, (v) => setF({ ...f, ativa: v }))}
-            {chave("Retirada de encomendas", "O cliente pode escolher esta loja para retirar a encomenda.", !!f.retirada, (v) => setF({ ...f, retirada: v }))}
+            {chave("Retirada de encomendas", "O cliente pode escolher esta loja para retirar a encomenda, dentro do horário de funcionamento dela.", !!f.retirada, (v) => setF({ ...f, retirada: v, horarios: v && !f.horarios ? HORARIO_LOJA_PADRAO() : f.horarios }))}
           </div>
 
           <div>
               <span style={css(rot)}>Horário de funcionamento</span>
               <div style={css("display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px;")}>
-                <span style={css(`font-size:12.5px; color:${f.horarios ? "#3A3F4C" : "#9398A6"}; flex:1; min-width:180px;`)}>
-                  {f.horarios ? resumoHorario(f.horarios as Record<DiaKey, JanelaDia>) : "Usa os horários gerais de retirada (Encomendas → Configurações)."}
+                <span style={css(`font-size:12.5px; color:${f.horarios ? "#3A3F4C" : f.retirada ? "#B4232A" : "#9398A6"}; font-weight:${!f.horarios && f.retirada ? 600 : 400}; flex:1; min-width:180px;`)}>
+                  {f.horarios ? resumoHorario(f.horarios as Record<DiaKey, JanelaDia>) : f.retirada ? "Sem horário: o cliente não consegue marcar a retirada nesta loja." : "Sem horário definido."}
                 </span>
-                {f.horarios
-                  ? <Link onClick={() => setF({ ...f, horarios: null })}>Usar os horários gerais</Link>
-                  : <Link onClick={() => setF({ ...f, horarios: structuredClone(config.janelas) })}>Definir horário da loja</Link>}
+                {!f.horarios && <Link onClick={() => setF({ ...f, horarios: HORARIO_LOJA_PADRAO() })}>Definir horário da loja</Link>}
               </div>
               {f.horarios && (
                 <div style={css("margin-top:8px; border:1px solid #ECEDF1; border-radius:10px; padding:4px 12px 10px;")}>

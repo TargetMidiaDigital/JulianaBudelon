@@ -193,7 +193,7 @@ export type Intervalo = { inicio: string; fim: string }; // "HH:MM"
 export type JanelaDia = { ativo: boolean; intervalos: Intervalo[] };
 export type UnidadeRetirada = {
   id: string; nome: string; endereco: string; ativo: boolean;
-  /** Horário de funcionamento da loja: a retirada só é oferecida dentro dele. Sem = usa os horários gerais. */
+  /** Horário de funcionamento da loja: a retirada só é oferecida dentro dele. Sem horário = a loja não oferece retirada. */
   horarios?: Record<DiaKey, JanelaDia>;
 };
 
@@ -280,7 +280,7 @@ export const deMin = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 
 /**
  * Horários de uma janela: cada bloco fatiado a cada `intervaloMin`, sem repetir. Com `fimIncluso`
- * (horários gerais) o fim também é oferecido; no horário de funcionamento de uma loja, não (a loja fecha).
+ * (horários de entrega) o fim também é oferecido; no horário de funcionamento de uma loja, não (a loja fecha).
  */
 export function horariosDaJanela(j: JanelaDia | undefined, intervaloMin: number, fimIncluso = true): string[] {
   if (!j?.ativo) return [];
@@ -289,9 +289,15 @@ export function horariosDaJanela(j: JanelaDia | undefined, intervaloMin: number,
   for (const b of j.intervalos) for (let m = paraMin(b.inicio); fimIncluso ? m <= paraMin(b.fim) : m < paraMin(b.fim); m += passo) set.add(m);
   return [...set].sort((a, b) => a - b).map(deMin);
 }
-/** Horários de retirada/entrega do dia: os da loja escolhida (se ela tem horário próprio) ou os gerais. */
+/**
+ * Horários do dia. Retirada: os da loja escolhida (cada loja tem o seu; sem horário, nenhum).
+ * Entrega (sem loja): os horários de entrega (cfg.janelas).
+ */
 export const horariosDoDia = (cfg: ConfigEncomendas, iso: string, unidade?: UnidadeRetirada | null) =>
-  unidade?.horarios ? horariosDaJanela(unidade.horarios[diaKeyDe(iso)], cfg.intervaloMin, false) : horariosDaJanela(cfg.janelas[diaKeyDe(iso)], cfg.intervaloMin);
+  unidade ? (unidade.horarios ? horariosDaJanela(unidade.horarios[diaKeyDe(iso)], cfg.intervaloMin, false) : []) : horariosDaJanela(cfg.janelas[diaKeyDe(iso)], cfg.intervaloMin);
+
+/** Horário inicial de uma loja nova (ajustável em Configurações → Lojas). */
+export const HORARIO_LOJA_PADRAO = (): Record<DiaKey, JanelaDia> => structuredClone(CONFIG_PADRAO.janelas);
 
 /** "Seg a Sex 09:00–18:00 · Sáb 09:00–14:00" (dias fechados ficam de fora). */
 export function resumoHorario(j: Record<DiaKey, JanelaDia> | undefined): string {
@@ -361,7 +367,10 @@ export function validarConfig(c: ConfigEncomendas): string | null {
   if (c.retiradaAtiva && !c.unidades.some((u) => u.ativo && u.nome.trim())) return "A retirada está ligada, mas não há nenhuma loja ativa. Adicione uma loja ou desligue a retirada.";
   if (c.unidades.some((u) => !u.nome.trim())) return "Toda loja precisa de um nome.";
   for (const u of c.unidades) {
-    if (!u.horarios) continue;
+    if (!u.horarios) {
+      if (c.retiradaAtiva && u.ativo) return `A loja ${u.nome || "sem nome"} está com retirada ligada, mas sem horário de funcionamento. Defina em Configurações → Lojas.`;
+      continue;
+    }
     for (const d of DIAS) {
       const j = u.horarios[d.key];
       if (j?.ativo && j.intervalos.some((b) => paraMin(b.fim) <= paraMin(b.inicio))) return `Horário inválido em ${u.nome || "uma loja"} (${d.label.toLowerCase()}): o fim precisa ser depois do início.`;
@@ -372,11 +381,14 @@ export function validarConfig(c: ConfigEncomendas): string | null {
   if (!(c.maxPorPedido >= 1)) return "O máximo por pedido precisa ser pelo menos 1.";
   if (!(c.antecedenciaHoras >= 0)) return "A antecedência não pode ser negativa.";
   if (!(c.intervaloMin >= 5)) return "O intervalo entre horários precisa ser de pelo menos 5 minutos.";
-  for (const d of DIAS) {
-    const j = c.janelas[d.key];
-    if (j.ativo && j.intervalos.some((b) => paraMin(b.fim) <= paraMin(b.inicio))) return `Horário inválido na ${d.label.toLowerCase()}: o fim precisa ser depois do início.`;
+  // Horários de entrega: só contam com a entrega ligada.
+  if (c.entregaAtiva) {
+    for (const d of DIAS) {
+      const j = c.janelas[d.key];
+      if (j.ativo && j.intervalos.some((b) => paraMin(b.fim) <= paraMin(b.inicio))) return `Horário de entrega inválido na ${d.label.toLowerCase()}: o fim precisa ser depois do início.`;
+    }
+    if (!DIAS.some((d) => horariosDaJanela(c.janelas[d.key], c.intervaloMin).length)) return "Entrega sem horário: ligue pelo menos um dia nos horários de entrega.";
   }
-  if (!DIAS.some((d) => horariosDaJanela(c.janelas[d.key], c.intervaloMin).length)) return "Nenhum horário disponível: ligue pelo menos um dia da semana.";
   return null;
 }
 
