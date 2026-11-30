@@ -21,7 +21,7 @@ import { useIsMobile } from "@/lib/useIsMobile";
 const ABAS = [
   { id: "pagina", label: "Página de encomendas", desc: "O que o cliente vê e o link para divulgar" },
   { id: "produtos", label: "Produtos", desc: "Produtos e categorias do catálogo" },
-  { id: "config", label: "Configurações", desc: "Vitrine, ordem das categorias, lojas de retirada (endereço e horário de cada uma), entrega e pagamento" },
+  { id: "config", label: "Configurações", desc: "Vitrine, ordem das categorias, horário de retirada de cada unidade, entrega e pagamento" },
 ] as const;
 
 export default function EncAutoatendimento() {
@@ -29,7 +29,11 @@ export default function EncAutoatendimento() {
   const editavel = canEditPage("encomendas-autoatendimento");
   const mobile = useIsMobile();
   const { config, produtos, categorias, restaurarExemplo, modo, carregado, erroCarga } = useEncomendas();
-  const [aba, setAba] = useState<(typeof ABAS)[number]["id"]>("pagina");
+  // ?aba=config (link direto) abre já em Configurações.
+  const [aba, setAba] = useState<(typeof ABAS)[number]["id"]>(() => {
+    const pedida = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("aba");
+    return ABAS.some((x) => x.id === pedida) ? (pedida as (typeof ABAS)[number]["id"]) : "pagina";
+  });
   const [copiado, setCopiado] = useState(false);
   const [chave, setChave] = useState(0); // remonta o funil da prévia (volta ao passo 1) e o editor de configurações
   const link = typeof window !== "undefined" ? `${window.location.origin}/encomendar` : "/encomendar";

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { css } from "@/lib/css";
 import { brl } from "@/lib/format";
 import { BRAND } from "@/lib/theme";
-import { CORES_DESTAQUE, DIAS, PERIODOS, categoriaAtiva, horariosDaJanela, resumoHorario, useEncomendas, validarConfig, vitrineDe, type ConfigEncomendas, type DiaKey, type JanelaDia, type UnidadeRetirada, type Vitrine } from "@/lib/encomendas";
+import { CORES_DESTAQUE, DIAS, HORARIO_LOJA_PADRAO, PERIODOS, categoriaAtiva, horarioRetirada, horariosDaJanela, resumoHorario, useEncomendas, validarConfig, vitrineDe, type ConfigEncomendas, type DiaKey, type JanelaDia, type UnidadeRetirada, type Vitrine } from "@/lib/encomendas";
 import { Svg } from "../ui/Svg";
 import Hoverable from "../ui/Hoverable";
 import { Botao, Chave } from "./CatalogoEditor";
@@ -95,21 +95,13 @@ export default function ConfigEditor({ editavel }: { editavel: boolean }) {
         <div style={css(`display:flex; flex-direction:column; gap:8px; opacity:${c.retiradaAtiva ? 1 : 0.55};`)}>
           {c.unidades.filter((u) => u.ativo).length === 0 && <div style={css("font-size:13px; color:#9398A6;")}>Nenhuma loja com retirada ligada.</div>}
           {c.unidades.filter((u) => u.ativo).map((u) => (
-            <div key={u.id} style={css("background:#FAFAFB; border:1px solid #F0F1F4; border-radius:12px; padding:10px 12px; display:flex; gap:10px; align-items:flex-start;")}>
-              <Svg size={16} stroke="#9398A6" style={css("flex:none; margin-top:2px;")}><path d="M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11z" /><circle cx="12" cy="10" r="2.2" /></Svg>
-              <div style={css("flex:1; min-width:0;")}>
-                <div style={css("font-size:13.5px; font-weight:800;")}>{u.nome}</div>
-                <div style={css(`font-size:12.5px; color:${u.endereco ? "#5B6472" : "#B6BAC4"}; margin-top:2px;`)}>{u.endereco || "sem endereço"}</div>
-                {u.horarios
-                  ? <div style={css("font-size:12.5px; color:#7A8090; margin-top:2px;")}>Funcionamento: {resumoHorario(u.horarios)}</div>
-                  : <div style={css("font-size:12.5px; color:#B4232A; font-weight:600; margin-top:2px;")}>Sem horário de funcionamento: o cliente não consegue marcar a retirada aqui.</div>}
-              </div>
-            </div>
+            <RetiradaUnidade key={u.id} u={u} horario={horarioRetirada(c, u.id)} intervaloMin={c.intervaloMin} ro={ro}
+              onChange={(h) => mudar({ retiradaHorarios: { ...(c.retiradaHorarios ?? {}), [u.id]: h } })} />
           ))}
           {c.unidades.some((u) => !u.ativo) && <div style={css("font-size:12px; color:#9398A6;")}>Sem retirada: {c.unidades.filter((u) => !u.ativo).map((u) => u.nome).join(", ")}.</div>}
           <div className="m-wrap" style={css("display:flex; align-items:center; gap:10px; margin-top:2px;")}>
-            <span style={css("font-size:12px; color:#7A8090; flex:1; min-width:200px; line-height:1.45;")}>As lojas, o endereço, o horário e quais aceitam retirada ficam em <b>Configurações → Lojas</b> — o mesmo cadastro da operação e das vagas.</span>
-            {isAdmin && <Botao onClick={() => { pedirAbaConfig("lojas"); goto("config"); }}>Editar lojas e horários</Botao>}
+            <span style={css("font-size:12px; color:#7A8090; flex:1; min-width:200px; line-height:1.45;")}>O <b>horário de retirada</b> de cada unidade é definido aqui e vale só para as encomendas. As lojas, o endereço, o horário de funcionamento e quais aceitam retirada ficam em <b>Configurações → Lojas</b>.</span>
+            {isAdmin && <Botao onClick={() => { pedirAbaConfig("lojas"); goto("config"); }}>Editar lojas</Botao>}
           </div>
         </div>
       </Cartao>
@@ -214,7 +206,38 @@ function AddLink({ onClick, children, sem }: { onClick: () => void; children: Re
   );
 }
 
-/** Editor de horários por dia da semana (blocos início–fim), usado nos horários de entrega e no funcionamento de cada loja. */
+/** Unidade com retirada: endereço, funcionamento da loja (referência) e o horário de retirada de encomendas, editável. */
+function RetiradaUnidade({ u, horario, intervaloMin, ro, onChange }: { u: UnidadeRetirada; horario?: Record<DiaKey, JanelaDia>; intervaloMin: number; ro: boolean; onChange: (h: Record<DiaKey, JanelaDia>) => void }) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <div style={css("background:#FAFAFB; border:1px solid #F0F1F4; border-radius:12px; padding:10px 12px;")}>
+      <div style={css("display:flex; gap:10px; align-items:flex-start;")}>
+        <Svg size={16} stroke="#9398A6" style={css("flex:none; margin-top:2px;")}><path d="M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11z" /><circle cx="12" cy="10" r="2.2" /></Svg>
+        <div style={css("flex:1; min-width:0;")}>
+          <div style={css("font-size:13.5px; font-weight:800;")}>{u.nome}</div>
+          <div style={css(`font-size:12.5px; color:${u.endereco ? "#5B6472" : "#B6BAC4"}; margin-top:2px;`)}>{u.endereco || "sem endereço"}</div>
+          {horario
+            ? <div style={css("font-size:12.5px; color:#3A3F4C; font-weight:700; margin-top:4px;")}>Retirada: {resumoHorario(horario)}</div>
+            : <div style={css("font-size:12.5px; color:#B4232A; font-weight:600; margin-top:4px;")}>Sem horário de retirada: o cliente não consegue retirar aqui.</div>}
+          {u.horarios && <div style={css("font-size:12px; color:#9398A6; margin-top:2px;")}>Funcionamento da loja: {resumoHorario(u.horarios)}</div>}
+        </div>
+        {!ro && (
+          <Botao onClick={() => { if (!horario) onChange(HORARIO_LOJA_PADRAO()); setAberto(!aberto || !horario); }}>
+            {aberto && horario ? "Fechar" : horario ? "Editar horário" : "Definir horário"}
+          </Botao>
+        )}
+      </div>
+      {aberto && horario && (
+        <div style={css("margin-top:10px; background:#fff; border:1px solid #ECEDF1; border-radius:10px; padding:4px 12px 10px;")}>
+          <EditorJanelas janelas={horario} intervaloMin={intervaloMin} fimIncluso={false} ro={ro} onChange={onChange} />
+          <div style={css("font-size:12px; color:#9398A6; margin-top:6px;")}>O cliente marca a retirada nesta unidade só dentro desse horário (o horário final não entra). Lembre de salvar as configurações.</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Editor de horários por dia da semana (blocos início–fim): horários de entrega, de retirada por unidade e de funcionamento da loja. */
 export function EditorJanelas({ janelas, intervaloMin, fimIncluso = true, ro, onChange }: { janelas: Record<DiaKey, JanelaDia>; intervaloMin: number; fimIncluso?: boolean; ro: boolean; onChange: (j: Record<DiaKey, JanelaDia>) => void }) {
   const mudarDia = (k: DiaKey, f: (d: JanelaDia) => JanelaDia) => onChange({ ...janelas, [k]: f(janelas[k] ?? { ativo: false, intervalos: [] }) });
   return (

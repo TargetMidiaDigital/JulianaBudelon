@@ -6,7 +6,7 @@ import { parseConferencia } from "./conferencia";
 import { fmtNowBR } from "./format";
 import {
   CONFIG_PADRAO, CORES_DESTAQUE, DIAS, LEAD_STATUS, PEDIDO_STATUS, ordemPedido, VITRINE_PADRAO, categoriaAtiva, confirmaPagamento, efeitoEstoque, itensDoPedido, localDaUnidade, montarPedidoNovo, quantidadesPorEstoque, tarefasDaEncomenda, validarConfig, validarNovoPedido, vitrineDe,
-  idAcompanhamentoValido, montarAcompanhamento, MAX_ANTECEDENCIA_HORAS, limparHorarios, retiradaDasLojas, type LojaCadastro,
+  idAcompanhamentoValido, montarAcompanhamento, MAX_ANTECEDENCIA_HORAS, limparHorarios, retiradaDasLojas, type LojaCadastro, type DiaKey, type JanelaDia,
   type Acompanhamento, type Categoria, type ItemPedido, type Compromisso, type ConfigEncomendas, type Lead, type NovoPedido, type PedidoEncomenda, type PedidoStatus, type ProdutoEncomenda, type Vitrine,
 } from "./encomendas-base";
 import type { Task } from "./types";
@@ -150,11 +150,23 @@ export function validarConfigServidor(c: ConfigEncomendas): ConfigEncomendas | s
     ...CONFIG_PADRAO, ...c,
     unidades: (Array.isArray(c.unidades) ? c.unidades : []).slice(0, 50).map((u) => ({ id: idValido(u.id) ? u.id : crypto.randomUUID(), nome: txt(u.nome, 80), endereco: txt(u.endereco, 200), ativo: u.ativo !== false, ...(limparHorarios(u.horarios) ? { horarios: limparHorarios(u.horarios) } : {}) })),
     vitrine: limparVitrine(c.vitrine),
+    retiradaHorarios: limparRetiradaHorarios(c.retiradaHorarios),
     pixChave: txt(c.pixChave, 120), pixNome: txt(c.pixNome, 25), pixCidade: txt(c.pixCidade, 15), whatsappContato: String(c.whatsappContato ?? "").replace(/\D/g, "").slice(0, 15),
   };
   return validarConfig(limpa) ?? limpa;
 }
 
+
+/** Horário de retirada por unidade: só ids no formato das unidades ("u-centro") e dias válidos. */
+function limparRetiradaHorarios(r: unknown): Record<string, Record<DiaKey, JanelaDia>> {
+  const out: Record<string, Record<DiaKey, JanelaDia>> = {};
+  if (!r || typeof r !== "object" || Array.isArray(r)) return out;
+  for (const [id, h] of Object.entries(r).slice(0, 50)) {
+    const limpo = /^[\w-]{1,60}$/.test(id) ? limparHorarios(h) : undefined;
+    if (limpo) out[id] = limpo;
+  }
+  return out;
+}
 
 function limparVitrine(v: Partial<Vitrine> | undefined): Vitrine {
   const b = vitrineDe({ vitrine: v as Vitrine });

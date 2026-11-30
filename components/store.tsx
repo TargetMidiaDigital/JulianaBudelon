@@ -457,7 +457,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const deepLinkRef = useRef<boolean>((() => {
     if (typeof window === "undefined") return false;
     const sp = new URLSearchParams(window.location.search);
-    return !!(sp.get("tarefa") || sp.get("talento") || sp.get("pedido") || sp.get("page"));
+    return !!(sp.get("tarefa") || sp.get("talento") || sp.get("pedido") || sp.get("config") || sp.get("page"));
   })());
   useEffect(() => { if (!authed) landedRef.current = false; }, [authed]);
   useEffect(() => {

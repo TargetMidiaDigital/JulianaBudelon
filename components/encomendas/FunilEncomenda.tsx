@@ -5,7 +5,7 @@ import { css } from "@/lib/css";
 import { brl, foneBR, normalizePhone } from "@/lib/format";
 import { Svg } from "../ui/Svg";
 import {
-  CORES_DESTAQUE, FOTO_POSICAO, PERIODOS, catalogoPorCategoria, criarPedidoAutoatendimento, dataBR, horariosDoDia, isoDia, resumoHorario,
+  CORES_DESTAQUE, FOTO_POSICAO, PERIODOS, catalogoPorCategoria, criarPedidoAutoatendimento, dataBR, horarioRetirada, horariosDoDia, isoDia, resumoHorario,
   MAX_ITENS_PEDIDO, antecedenciaDoPedido, itensDescricao, itensDoPedido, maiorPreparo, numeroPedido, pixCopiaECola, respeitaAntecedencia, textoPreparo, useEncomendas, vitrineDe,
   type Categoria, type ConfigEncomendas, type PedidoEncomenda, type ProdutoEncomenda, type TipoEntrega, type UnidadeRetirada, type Vitrine,
 } from "@/lib/encomendas";
@@ -365,7 +365,7 @@ export default function FunilEncomenda({ emTela = true }: { emTela?: boolean }) 
                 <>
                   {!soRetirada && <div style={css("margin:20px 0 8px; font-size:16.5px; font-weight:800;")}>Em qual loja você vai retirar?</div>}
                   <div style={css("display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;")}>
-                    {unidades.map((u) => <Loja key={u.id} sel={unidadeId === u.id} onClick={() => { if (u.id !== unidadeId) setHora(null); setUnidadeId(u.id); }} nome={u.nome} endereco={u.endereco} horario={resumoHorario(u.horarios)} />)}
+                    {unidades.map((u) => <Loja key={u.id} sel={unidadeId === u.id} onClick={() => { if (u.id !== unidadeId) setHora(null); setUnidadeId(u.id); }} nome={u.nome} endereco={u.endereco} horario={resumoHorario(horarioRetirada(cfg, u.id))} />)}
                   </div>
                 </>
               )}

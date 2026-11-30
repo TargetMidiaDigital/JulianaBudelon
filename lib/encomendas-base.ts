@@ -193,7 +193,7 @@ export type Intervalo = { inicio: string; fim: string }; // "HH:MM"
 export type JanelaDia = { ativo: boolean; intervalos: Intervalo[] };
 export type UnidadeRetirada = {
   id: string; nome: string; endereco: string; ativo: boolean;
-  /** Horário de funcionamento da loja: a retirada só é oferecida dentro dele. Sem horário = a loja não oferece retirada. */
+  /** Horário de funcionamento da loja (Configurações → Lojas). Só informativo: a retirada usa cfg.retiradaHorarios. */
   horarios?: Record<DiaKey, JanelaDia>;
 };
 
@@ -205,7 +205,13 @@ export type ConfigEncomendas = {
   antecedenciaHoras: number;
   intervaloMin: number;
   maxPorPedido: number;
+  /** Horários de entrega (valem só com a entrega ligada). */
   janelas: Record<DiaKey, JanelaDia>;
+  /**
+   * Horário de retirada de encomendas de cada unidade (id da unidade → dias). É separado do horário
+   * de funcionamento da loja: o cliente só marca a retirada dentro deste. Unidade sem = sem retirada.
+   */
+  retiradaHorarios?: Record<string, Record<DiaKey, JanelaDia>>;
   /** Primeira tela da página do cliente (vitrine de categorias e faixa de destaque). */
   vitrine: Vitrine;
   pixChave: string; // vazio = PIX de exemplo
@@ -289,14 +295,21 @@ export function horariosDaJanela(j: JanelaDia | undefined, intervaloMin: number,
   for (const b of j.intervalos) for (let m = paraMin(b.inicio); fimIncluso ? m <= paraMin(b.fim) : m < paraMin(b.fim); m += passo) set.add(m);
   return [...set].sort((a, b) => a - b).map(deMin);
 }
-/**
- * Horários do dia. Retirada: os da loja escolhida (cada loja tem o seu; sem horário, nenhum).
- * Entrega (sem loja): os horários de entrega (cfg.janelas).
- */
-export const horariosDoDia = (cfg: ConfigEncomendas, iso: string, unidade?: UnidadeRetirada | null) =>
-  unidade ? (unidade.horarios ? horariosDaJanela(unidade.horarios[diaKeyDe(iso)], cfg.intervaloMin, false) : []) : horariosDaJanela(cfg.janelas[diaKeyDe(iso)], cfg.intervaloMin);
+/** Horário de retirada de encomendas da unidade (Encomendas → Configurações); undefined = sem retirada. */
+export const horarioRetirada = (cfg: Pick<ConfigEncomendas, "retiradaHorarios">, unidadeId: string | undefined | null) =>
+  unidadeId ? cfg.retiradaHorarios?.[unidadeId] : undefined;
 
-/** Horário inicial de uma loja nova (ajustável em Configurações → Lojas). */
+/**
+ * Horários do dia. Retirada: o horário de retirada da unidade escolhida (o fim não entra; sem horário,
+ * nenhum). Entrega (sem unidade): os horários de entrega (cfg.janelas).
+ */
+export const horariosDoDia = (cfg: ConfigEncomendas, iso: string, unidade?: UnidadeRetirada | null) => {
+  if (!unidade) return horariosDaJanela(cfg.janelas[diaKeyDe(iso)], cfg.intervaloMin);
+  const h = horarioRetirada(cfg, unidade.id);
+  return h ? horariosDaJanela(h[diaKeyDe(iso)], cfg.intervaloMin, false) : [];
+};
+
+/** Horário inicial (ajustável): seg–sex 9h–18h, sáb 9h–14h. */
 export const HORARIO_LOJA_PADRAO = (): Record<DiaKey, JanelaDia> => structuredClone(CONFIG_PADRAO.janelas);
 
 /** "Seg a Sex 09:00–18:00 · Sáb 09:00–14:00" (dias fechados ficam de fora). */
@@ -366,16 +379,15 @@ export function validarConfig(c: ConfigEncomendas): string | null {
   if (!c.retiradaAtiva && !c.entregaAtiva) return "Ligue pelo menos uma forma de receber: retirada ou entrega.";
   if (c.retiradaAtiva && !c.unidades.some((u) => u.ativo && u.nome.trim())) return "A retirada está ligada, mas não há nenhuma loja ativa. Adicione uma loja ou desligue a retirada.";
   if (c.unidades.some((u) => !u.nome.trim())) return "Toda loja precisa de um nome.";
-  for (const u of c.unidades) {
-    if (!u.horarios) {
-      if (c.retiradaAtiva && u.ativo) return `A loja ${u.nome || "sem nome"} está com retirada ligada, mas sem horário de funcionamento. Defina em Configurações → Lojas.`;
-      continue;
-    }
+  // Horário de retirada de cada unidade com retirada (separado do horário de funcionamento da loja).
+  if (c.retiradaAtiva) for (const u of c.unidades.filter((x) => x.ativo)) {
+    const h = horarioRetirada(c, u.id);
+    if (!h) return `Defina o horário de retirada da unidade ${u.nome || "sem nome"}.`;
     for (const d of DIAS) {
-      const j = u.horarios[d.key];
-      if (j?.ativo && j.intervalos.some((b) => paraMin(b.fim) <= paraMin(b.inicio))) return `Horário inválido em ${u.nome || "uma loja"} (${d.label.toLowerCase()}): o fim precisa ser depois do início.`;
+      const j = h[d.key];
+      if (j?.ativo && j.intervalos.some((b) => paraMin(b.fim) <= paraMin(b.inicio))) return `Horário de retirada inválido em ${u.nome} (${d.label.toLowerCase()}): o fim precisa ser depois do início.`;
     }
-    if (u.ativo && !DIAS.some((d) => horariosDaJanela(u.horarios![d.key], c.intervaloMin, false).length)) return `${u.nome || "Uma loja"} está ativa mas sem nenhum dia aberto no horário de funcionamento.`;
+    if (!DIAS.some((d) => horariosDaJanela(h[d.key], c.intervaloMin, false).length)) return `A unidade ${u.nome} está com retirada ligada, mas sem nenhum dia com horário de retirada.`;
   }
   if (c.entregaAtiva && !(c.taxaEntrega >= 0)) return "A taxa de entrega não pode ser negativa.";
   if (!(c.maxPorPedido >= 1)) return "O máximo por pedido precisa ser pelo menos 1.";
@@ -578,7 +590,7 @@ export function validarNovoPedido(n: NovoPedido, produtos: ProdutoEncomenda[], c
     if (!e || e.cidade.trim().length < 3 || e.bairro.trim().length < 2 || e.rua.trim().length < 3 || !e.numero.trim()) return { erro: "Preencha o endereço de entrega." };
   } else return { erro: "Escolha retirada ou entrega." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(n.data ?? "") || !/^\d{2}:\d{2}$/.test(n.hora ?? "")) return { erro: "Escolha a data e o horário." };
-  if (!horariosDoDia(cfg, n.data, unidade).includes(n.hora)) return { erro: unidade?.horarios ? `Esse horário está fora do funcionamento da loja ${unidade.nome}. Escolha outro.` : "Esse horário não está disponível. Escolha outro." };
+  if (!horariosDoDia(cfg, n.data, unidade).includes(n.hora)) return { erro: unidade ? `Esse horário está fora do horário de retirada da loja ${unidade.nome}. Escolha outro.` : "Esse horário não está disponível. Escolha outro." };
   const prep = maiorPreparo(itens, (id) => produtos.find((p) => p.id === id));
   const ant = antecedenciaDoPedido(itens, (id) => produtos.find((p) => p.id === id), cfg);
   if (!respeitaAntecedencia(cfg, n.data, n.hora, agora, 0, ant.horas)) {
@@ -821,7 +833,7 @@ export function montarAcompanhamento(p: PedidoEncomenda, x: { fotoDe: (produtoId
     id: p.id, numero: numeroPedido(p.id), status: p.status, cliente: primeiro ? primeiro.charAt(0).toUpperCase() + primeiro.slice(1).toLowerCase() : "",
     itens: itensDoPedido(p).map((i) => ({ nome: i.produtoNome || "Encomenda", quantidade: i.quantidade, foto: x.fotoDe(i.produtoId) ?? null, preco: i.preco })),
     tipo: p.tipo, data: p.data, hora: p.hora, total: p.total, criadoEm: p.criadoEm,
-    unidade: p.tipo === "Retirada" ? { nome: u?.nome || p.unidadeNome || "", endereco: u?.endereco ?? "", horario: resumoHorario(u?.horarios) } : undefined,
+    unidade: p.tipo === "Retirada" ? { nome: u?.nome || p.unidadeNome || "", endereco: u?.endereco ?? "", horario: resumoHorario(horarioRetirada(x.cfg, u?.id)) } : undefined,
     bairro: p.tipo === "Entrega" ? p.endereco?.bairro : undefined,
   };
 }

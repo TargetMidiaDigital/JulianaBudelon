@@ -128,6 +128,10 @@ function LinhaLoja({ u, vagasAbertas, candidatos, primeira, ultima, onMover, onE
           <Hoverable as="button" onClick={onEditar} s={css("border:1px solid #E2E3E9; background:#fff; color:#3A3F4C; border-radius:9px; padding:6px 14px; font-size:13px; font-weight:700; cursor:pointer;")} hover="background:#F4F4F7">Editar</Hoverable>
         </div>
       </div>
+      {u.horarios && (
+        // Horário de funcionamento da loja (a retirada de encomendas tem horário próprio, em Encomendas).
+        <div style={css("margin-top:8px; font-size:12.5px; font-weight:600; color:#3A3F4C;")}>Funcionamento: {resumoHorario(u.horarios as Record<DiaKey, JanelaDia>)}</div>
+      )}
       <div style={css("display:flex; gap:14px; flex-wrap:wrap; margin-top:8px; font-size:12.5px; color:#7A8090;")}>
         <span>{u.endereco ? u.endereco : <i style={{ color: "#B6BAC4" }}>sem endereço</i>}</span>
         <span>{vagasAbertas} {vagasAbertas === 1 ? "vaga aberta" : "vagas abertas"} · {candidatos} {candidatos === 1 ? "candidato" : "candidatos"}</span>
@@ -182,21 +186,23 @@ function LojaForm({ loja, onClose, onSalvar }: { loja: Unidade | null; onClose: 
             <span style={css(rot)}>Onde a loja aparece</span>
             {chave("Operação", "Lista de Reposição, Produção, Expedição, Lojas, Estoque, Indicadores e filtros.", !!f.operacao, (v) => setF({ ...f, operacao: v }))}
             {chave("Vagas", "RH → Vagas e a página pública “Trabalhe conosco”. Desligada, some do hub (o link continua abrindo, avisando que não há vagas).", f.ativa, (v) => setF({ ...f, ativa: v }))}
-            {chave("Retirada de encomendas", "O cliente pode escolher esta loja para retirar a encomenda, dentro do horário de funcionamento dela.", !!f.retirada, (v) => setF({ ...f, retirada: v, horarios: v && !f.horarios ? HORARIO_LOJA_PADRAO() : f.horarios }))}
+            {chave("Retirada de encomendas", "O cliente pode escolher esta loja para retirar a encomenda. O horário de retirada é definido em Encomendas → Autoatendimento → Configurações.", !!f.retirada, (v) => setF({ ...f, retirada: v }))}
           </div>
 
           <div>
               <span style={css(rot)}>Horário de funcionamento</span>
               <div style={css("display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px;")}>
-                <span style={css(`font-size:12.5px; color:${f.horarios ? "#3A3F4C" : f.retirada ? "#B4232A" : "#9398A6"}; font-weight:${!f.horarios && f.retirada ? 600 : 400}; flex:1; min-width:180px;`)}>
-                  {f.horarios ? resumoHorario(f.horarios as Record<DiaKey, JanelaDia>) : f.retirada ? "Sem horário: o cliente não consegue marcar a retirada nesta loja." : "Sem horário definido."}
+                <span style={css(`font-size:12.5px; color:${f.horarios ? "#3A3F4C" : "#9398A6"}; flex:1; min-width:180px;`)}>
+                  {f.horarios ? resumoHorario(f.horarios as Record<DiaKey, JanelaDia>) : "Não informado."}
                 </span>
-                {!f.horarios && <Link onClick={() => setF({ ...f, horarios: HORARIO_LOJA_PADRAO() })}>Definir horário da loja</Link>}
+                {f.horarios
+                  ? <Link onClick={() => setF({ ...f, horarios: null })}>Remover horário</Link>
+                  : <Link onClick={() => setF({ ...f, horarios: HORARIO_LOJA_PADRAO() })}>Definir horário de funcionamento</Link>}
               </div>
               {f.horarios && (
                 <div style={css("margin-top:8px; border:1px solid #ECEDF1; border-radius:10px; padding:4px 12px 10px;")}>
                   <EditorJanelas janelas={f.horarios as Record<DiaKey, JanelaDia>} intervaloMin={config.intervaloMin} fimIncluso={false} ro={false} onChange={(h) => setF({ ...f, horarios: h })} />
-                  <div style={css("font-size:12px; color:#9398A6; margin-top:6px;")}>O cliente só consegue marcar a retirada nesta loja dentro desse horário (o horário de fechar não entra).</div>
+                  <div style={css("font-size:12px; color:#9398A6; margin-top:6px;")}>Horário em que a loja abre ao público. O horário de retirada de encomendas é separado: Encomendas → Autoatendimento → Configurações.</div>
                 </div>
               )}
           </div>
