@@ -692,7 +692,7 @@ export function tarefasDaEncomenda(
   const loja = p.unidadeNome ?? "Loja";
   const lista = itensDoPedido(p);
   const itensLi = lista.map((i) => `<li>${i.quantidade}× ${escHtml(i.produtoNome)}${i.mensagem ? ` — <em>obs.: ${escHtml(i.mensagem)}</em>` : ""}</li>`).join("");
-  const log = () => [{ id: crypto.randomUUID(), message: `🎂 Criada automaticamente pelo CRM de Encomendas (pedido #${num}, pagamento confirmado).`, author: "sistema", created_at: new Date().toISOString(), tipo: "log" as const }];
+  const log = () => [{ id: crypto.randomUUID(), message: `🎂 Criada automaticamente pelas Encomendas (pedido #${num}, pagamento confirmado).`, author: "sistema", created_at: new Date().toISOString(), tipo: "log" as const }];
   // Conferência: uma linha por item do Estoque (produtos repetidos somam).
   const porEstoque = new Map<string, number>();
   for (const i of lista) { const e = x.estoqueDe(i.produtoId); if (e) porEstoque.set(e, (porEstoque.get(e) ?? 0) + i.quantidade); }
@@ -725,7 +725,7 @@ export function tarefasDaEncomenda(
       `<p><strong>Cliente:</strong> ${escHtml(x.cliente)}${fone}</p>` +
       `<ul>${itensLi}</ul>` +
       `<p><strong>Valor:</strong> ${brl(p.total)} (PIX)</p>` +
-      `<p>Quando a encomenda chegar da produção, marque <strong>Recebido</strong> e confira a quantidade (entra no estoque da loja; no CRM o pedido fica <strong>Pronto para retirada</strong>). Ao entregar ao cliente, marque <strong>Entregue</strong>: o estoque da loja dá baixa e o CRM acompanha.</p>`,
+      `<p>Quando a encomenda chegar da produção, marque <strong>Recebido</strong> e confira a quantidade (entra no estoque da loja; na tela Encomendas o pedido fica <strong>Pronto para retirada</strong>). Ao entregar ao cliente, marque <strong>Entregue</strong>: o estoque da loja dá baixa e a tela Encomendas acompanha.</p>`,
     comentarios: log(),
   };
   return [producao, lojaT];

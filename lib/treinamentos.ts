@@ -88,15 +88,15 @@ const BASE: Guia[] = [
         tipo: "fluxo",
         itens: [
           { rotulo: "Cliente", texto: "Monta o pedido na página de encomendas (um ou vários produtos), escolhe a loja, a data e o horário e paga por PIX." },
-          { rotulo: "CRM", texto: "O pedido chega em “Verificar pagamento”. Quem atende confere o PIX e passa para “Confirmado com o cliente”." },
-          { rotulo: "Produção", texto: "Recebe a tarefa da encomenda com todos os produtos e a observação de cada um. Ao começar, o CRM vai para “Em produção”." },
+          { rotulo: "Encomendas", texto: "O pedido chega em “Verificar pagamento”. Quem atende confere o PIX e passa para “Confirmado com o cliente”." },
+          { rotulo: "Produção", texto: "Recebe a tarefa da encomenda com todos os produtos e a observação de cada um. Ao começar, o pedido vai para “Em produção”." },
           { rotulo: "Loja", texto: "Recebe a encomenda da produção (Recebido → “Pronto para retirada”) e entrega ao cliente (Entregue → “Entregue”)." },
           { rotulo: "Cliente", texto: "Acompanha cada etapa pelo link do pedido, que vai na mensagem de confirmação." },
         ],
       },
       {
         tipo: "status",
-        titulo: "Status do pedido no CRM",
+        titulo: "Status do pedido (tela Encomendas)",
         itens: [
           { rotulo: "Verificar pagamento", cor: "#EAB308", texto: "Pedido feito; falta conferir o PIX." },
           { rotulo: "Confirmado com o cliente", cor: "#0EA5E9", texto: "PIX conferido. O sistema cria as tarefas da Produção e da loja." },
@@ -105,8 +105,8 @@ const BASE: Guia[] = [
           { rotulo: "Entregue", cor: "#10B981", texto: "Automático: a loja marcou “Entregue”." },
         ],
       },
-      { tipo: "dica", texto: "Só a confirmação do pagamento é feita à mão no CRM. Depois disso o pedido anda sozinho, conforme a Produção e a loja atualizam as tarefas delas." },
-      { tipo: "dica", texto: "Pedido errado ou duplicado? No CRM dá para editar (antes de confirmar o pagamento) ou excluir o pedido, com o motivo. Tudo fica no histórico: quem fez, o quê e quando." },
+      { tipo: "dica", texto: "Só a confirmação do pagamento é feita à mão na tela Encomendas. Depois disso o pedido anda sozinho, conforme a Produção e a loja atualizam as tarefas delas." },
+      { tipo: "dica", texto: "Pedido errado ou duplicado? Na tela Encomendas dá para editar (antes de confirmar o pagamento) ou excluir o pedido, com o motivo. Tudo fica no histórico: quem fez, o quê e quando." },
     ],
   },
   {
@@ -203,7 +203,7 @@ const BASE: Guia[] = [
     blocos: [
       { tipo: "lista", titulo: "Como a tarefa chega", itens: [
         { rotulo: "Da reposição", texto: "Uma tarefa por produto e loja, só com o que precisa ser produzido. Ex.: “Banoffinha - Centro: 10”. Se parte saiu do estoque da Fábrica, a descrição avisa. O prazo é a data de entrega da reposição." },
-        { rotulo: "Das encomendas", texto: "Uma tarefa por pedido de cliente, criada quando o pagamento é confirmado no CRM. Ex.: “Encomenda - 2× Cheesecake Pistache + 2 itens - Maria - 20/12/2026”. A descrição lista todos os produtos, a observação de cada um, a loja e o horário de retirada (o prazo)." },
+        { rotulo: "Das encomendas", texto: "Uma tarefa por pedido de cliente, criada quando o pagamento é confirmado na tela Encomendas. Ex.: “Encomenda - 2× Cheesecake Pistache + 2 itens - Maria - 20/12/2026”. A descrição lista todos os produtos, a observação de cada um, a loja e o horário de retirada (o prazo)." },
         { rotulo: "Filtro no topo", texto: "Todas / Lista de reposição / Encomendas mostra só as tarefas de cada origem." },
         { rotulo: "Filtrar → Loja", texto: "Marque uma ou várias lojas (ex.: Santa Mônica, Coqueiros e Areias) para ver só as tarefas delas. “Todas as lojas” limpa. Vale também em Expedição e Lojas." },
       ] },
@@ -212,7 +212,7 @@ const BASE: Guia[] = [
         titulo: "Status da tarefa de produção",
         itens: [
           { rotulo: "A verificar", cor: COR.verificar, texto: "Chegou e ainda não começou." },
-          { rotulo: "Em produção", cor: COR.andamento, texto: "Começou a ser feita. Use o botão › no cartão para avançar. Numa encomenda, o pedido no CRM também vai para “Em produção”." },
+          { rotulo: "Em produção", cor: COR.andamento, texto: "Começou a ser feita. Use o botão › no cartão para avançar. Numa encomenda, o pedido na tela Encomendas também vai para “Em produção”." },
           { rotulo: "Atrasada", cor: COR.atrasada, texto: "Colocado pelo sistema quando o prazo passa sem a tarefa ser concluída. Ninguém escolhe à mão." },
           { rotulo: "Concluída", cor: COR.concluida, texto: "Feita e conferida. O produzido soma no estoque da Fábrica." },
           { rotulo: "Validada", cor: COR.validada, texto: "Gerente ou Administrador conferiu. Some da visão padrão (botão ✓ mostra)." },
@@ -336,7 +336,7 @@ const BASE: Guia[] = [
     quem: "Líder (Loja)",
     blocos: [
       { tipo: "lista", titulo: "O que aparece na tela", itens: [
-        { rotulo: "Quando aparece", texto: "Assim que o pagamento é confirmado no CRM. Antes disso a encomenda não chega à loja." },
+        { rotulo: "Quando aparece", texto: "Assim que o pagamento é confirmado na tela Encomendas. Antes disso a encomenda não chega à loja." },
         { rotulo: "Para entregar", texto: "Agrupadas por dia de retirada: Atrasadas, Hoje, Amanhã e os próximos dias. O topo mostra quantas são para hoje." },
         { rotulo: "Cartão", texto: "Foto, cliente e telefone, horário de retirada, os produtos (“N produtos” quando há mais de um) e a observação de cada produto em amarelo." },
         { rotulo: "Situação na produção", texto: "Mostra se a encomenda ainda está aguardando a produção, sendo feita ou já na loja." },
@@ -349,7 +349,7 @@ const BASE: Guia[] = [
           { rotulo: "A verificar", cor: COR.verificar, texto: "Ainda não chegou da produção." },
           { rotulo: "Recebido", cor: COR.andamento, texto: "Chegou na loja e foi conferida. O cliente vê “Pronto para retirada”." },
           { rotulo: "Atrasada", cor: COR.atrasada, texto: "Passou do horário de retirada sem ser entregue (automático)." },
-          { rotulo: "Entregue", cor: COR.concluida, texto: "O cliente retirou. O CRM fecha o pedido como “Entregue”." },
+          { rotulo: "Entregue", cor: COR.concluida, texto: "O cliente retirou. A tela Encomendas fecha o pedido como “Entregue”." },
         ],
       },
       { tipo: "passos", titulo: "Passo a passo", itens: [
@@ -358,7 +358,7 @@ const BASE: Guia[] = [
         "Na retirada, confira o nome do cliente e entregue.",
         "Clique no botão do cartão para passar para “Entregue”.",
       ] },
-      { tipo: "dica", texto: "Não precisa avisar ninguém: o “Recebido” e o “Entregue” atualizam sozinhos o CRM e a página de acompanhamento do cliente." },
+      { tipo: "dica", texto: "Não precisa avisar ninguém: o “Recebido” e o “Entregue” atualizam sozinhos a tela Encomendas e a página de acompanhamento do cliente." },
       { tipo: "atencao", texto: "Só marque “Recebido” com a encomenda fisicamente na loja: nesse momento o cliente passa a ver que o pedido está pronto para retirada." },
     ],
   },
@@ -399,14 +399,14 @@ const BASE: Guia[] = [
   {
     id: "encomendas-crm",
     setor: "Encomendas",
-    titulo: "CRM: do pagamento à entrega",
+    titulo: "Encomendas: do pagamento à entrega",
     resumo: "Conferir o PIX, confirmar o pedido com o cliente pelo WhatsApp e acompanhar a encomenda até a entrega.",
     page: "encomendas-crm",
     quem: "Atendimento / Gestão",
     blocos: [
       { tipo: "lista", titulo: "Como o pedido chega", itens: [
         { rotulo: "Pedido novo", texto: "Cai na aba “Verificar pagamento” com cliente, WhatsApp, produtos, data, horário, loja e total." },
-        { rotulo: "Contato", texto: "O cliente entra no CRM e em Vendas (ou é atualizado, se o WhatsApp já existir) com o status “Venda”." },
+        { rotulo: "Contato", texto: "O cliente entra em Encomendas e em Vendas (ou é atualizado, se o WhatsApp já existir) com o status “Venda”." },
         { rotulo: "Agenda", texto: "A retirada aparece na Agenda no dia e horário escolhidos, com a cor do status." },
       ] },
       { tipo: "passos", titulo: "Confirmar o pagamento", itens: [
@@ -424,12 +424,13 @@ const BASE: Guia[] = [
       { tipo: "lista", titulo: "No cartão e no detalhe", itens: [
         { rotulo: "Botão do WhatsApp", texto: "Abre a conversa com o cliente já com a mensagem do pedido." },
         { rotulo: "Ícone de link", texto: "Copia o link de acompanhamento do pedido para mandar ao cliente." },
-        { rotulo: "Clique no cartão", texto: "Abre o contato com todos os pedidos dele e, em cada um, os itens com preço e observação." },
+        { rotulo: "Clique no cartão", texto: "Abre o cliente com todos os pedidos dele. Cada pedido mostra o número, os itens, a loja, a data, o valor e o link de acompanhamento daquele pedido (Copiar / Abrir). “Detalhes” mostra preços, observações e o histórico." },
       ] },
       { tipo: "lista", titulo: "Editar ou excluir um pedido", itens: [
         { rotulo: "Onde", texto: "Abra o contato, clique no pedido e use “Editar pedido” ou “Excluir pedido”." },
         { rotulo: "Editar", texto: "Data, horário, loja, quantidades, observações, tirar um produto e (na entrega) a taxa. O total é recalculado. Só enquanto o pedido está em “Verificar pagamento”." },
         { rotulo: "Excluir", texto: "Administrador ou Gerente, com o motivo obrigatório (ex.: “cliente fez o pedido duas vezes”). Apaga junto as tarefas do pedido ainda não concluídas. Pedido “Entregue” não pode ser excluído." },
+        { rotulo: "Excluir o contato", texto: "No fim do detalhe do cliente, “Excluir contato” (Administrador ou Gerente, com motivo) apaga o cliente e todos os pedidos dele. Cada pedido fica guardado no histórico." },
         { rotulo: "Histórico", texto: "Cada pedido mostra quem editou, o que mudou e quando; a mudança de status também entra. O pedido excluído fica no contato em “Pedidos excluídos”, com o motivo, quem excluiu e o horário." },
       ] },
       { tipo: "dica", texto: "O cliente acompanha tudo pelo link: Pedido recebido → Pagamento confirmado → Em produção → Pronto para retirada → Retirado. A página não mostra as observações do pedido nem o telefone da loja." },
@@ -714,7 +715,7 @@ const DIAGRAMAS: Record<string, Diagrama> = {
       { id: "e", raia: "loja", col: 4, texto: "Marca Recebido" },
       { id: "f", raia: "cliente", col: 5, texto: "Retira na loja" },
       { id: "g", raia: "loja", col: 6, texto: "Marca Entregue" },
-      { id: "h", raia: "sistema", col: 7, forma: "fim", texto: "CRM e link do cliente: Entregue" },
+      { id: "h", raia: "sistema", col: 7, forma: "fim", texto: "Encomendas e link do cliente: Entregue" },
     ],
     setas: enc([["a", "b"], ["b", "c"], ["c", "d"], ["d", "e"], ["e", "f"], ["f", "g"], ["g", "h"]]),
   },
@@ -725,10 +726,10 @@ const DIAGRAMAS: Record<string, Diagrama> = {
       { id: "a", raia: "sistema", col: 0, forma: "inicio", texto: "Pagamento confirmado: encomenda aparece na loja" },
       { id: "b", raia: "loja", col: 1, texto: "Encomenda chega da produção" },
       { id: "c", raia: "loja", col: 2, texto: "Confere e marca Recebido" },
-      { id: "d", raia: "sistema", col: 3, forma: "sistema", texto: "CRM: Pronto para retirada" },
+      { id: "d", raia: "sistema", col: 3, forma: "sistema", texto: "Encomendas: Pronto para retirada" },
       { id: "e", raia: "cliente", col: 4, texto: "Vem retirar no horário" },
       { id: "f", raia: "loja", col: 5, texto: "Entrega e marca Entregue" },
-      { id: "g", raia: "sistema", col: 6, forma: "fim", texto: "CRM: Entregue" },
+      { id: "g", raia: "sistema", col: 6, forma: "fim", texto: "Encomendas: Entregue" },
     ],
     setas: enc([["a", "b"], ["b", "c"], ["c", "d"], ["d", "e"], ["e", "f"], ["f", "g"]]),
   },
@@ -743,7 +744,7 @@ const DIAGRAMAS: Record<string, Diagrama> = {
       { id: "e", raia: "cliente", col: 4, texto: "Loja, data e horário" },
       { id: "f", raia: "cliente", col: 5, texto: "Nome e WhatsApp + resumo" },
       { id: "g", raia: "cliente", col: 6, texto: "Paga o PIX" },
-      { id: "h", raia: "sistema", col: 7, forma: "fim", texto: "CRM: Verificar pagamento" },
+      { id: "h", raia: "sistema", col: 7, forma: "fim", texto: "Encomendas: Verificar pagamento" },
     ],
     setas: [...enc([["a", "b"], ["b", "c"], ["c", "d"], ["d", "e", "Não"], ["e", "f"], ["f", "g"], ["g", "h"]]), { de: "d", para: "a", rotulo: "Sim", tracejada: true }],
   },

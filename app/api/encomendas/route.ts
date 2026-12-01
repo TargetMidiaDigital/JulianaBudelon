@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabase, type SB } from "@/lib/supabase";
 import { nivelNaTela, requireSession, type Sessao } from "@/lib/auth-admin";
 import {
-  colunasCategoria, colunasCompromisso, colunasProduto, editarPedido, excluirPedido, registrarLogPedido, lerLojasCadastro, lerTudo, mudarStatusPedido, statusLeadValido, statusPedidoValido, subirFotoSeNova, validarConfigServidor,
+  colunasCategoria, colunasCompromisso, colunasProduto, editarPedido, excluirContato, excluirPedido, registrarLogPedido, lerLojasCadastro, lerTudo, mudarStatusPedido, statusLeadValido, statusPedidoValido, subirFotoSeNova, validarConfigServidor,
 } from "@/lib/encomendas-server";
 import { mudancaManualPermitida, retiradaDasLojas, type Categoria, type Compromisso, type ConfigEncomendas, type PedidoStatus, type ProdutoEncomenda } from "@/lib/encomendas-base";
 import type { ScreenPage } from "@/lib/types";
@@ -28,7 +28,7 @@ const DA_ACAO: Record<string, ScreenPage[]> = {
   excluirCategoria: ["encomendas-autoatendimento"], ordemCategorias: ["encomendas-autoatendimento"], config: ["encomendas-autoatendimento"],
   pedidoStatus: ["encomendas-crm"], leadStatus: ["encomendas-crm", "encomendas-contatos"], responsavel: ["encomendas-crm", "encomendas-contatos"],
   compromisso: ["encomendas-agenda"], excluirCompromisso: ["encomendas-agenda"],
-  editarPedido: ["encomendas-crm"], excluirPedido: ["encomendas-crm"],
+  editarPedido: ["encomendas-crm"], excluirPedido: ["encomendas-crm"], excluirContato: ["encomendas-crm", "encomendas-contatos"],
 };
 
 const erro = (msg: string, status = 400) => NextResponse.json({ error: msg }, { status });
@@ -148,6 +148,13 @@ export async function POST(req: Request) {
     }
     case "editarPedido": {
       const falha = await editarPedido(sb, id, b.edicao as EdicaoPedido, sess.userId);
+      return falha ? erro(falha, 409) : ok();
+    }
+    case "excluirContato": {
+      if (!sess.acessoTotal) return erro("Só Administrador ou Gerente podem excluir contatos.", 403);
+      const motivo = typeof b.motivo === "string" ? b.motivo.trim().slice(0, 500) : "";
+      if (motivo.length < 3) return erro("Informe o motivo da exclusão.");
+      const falha = await excluirContato(sb, id, motivo, sess.userId);
       return falha ? erro(falha, 409) : ok();
     }
     case "excluirPedido": {

@@ -348,6 +348,18 @@ export function useEncomendas() {
       const log: LogPedido = { id: crypto.randomUUID(), pedidoId: id, contatoId: p.leadId, acao: "excluiu", detalhe: `Motivo: ${motivo.trim()}`, usuario, em: new Date().toISOString(), dados: { ...p, clienteNome: cliente } };
       return muda((x) => ({ pedidos: x.pedidos.filter((q) => q.id !== id), logs: [log, ...x.logs] }));
     },
+    /** Exclui o contato e todos os pedidos dele (com motivo); cada pedido fica no histórico. Devolve o erro ou null. */
+    excluirContato: async (id: string, motivo: string, usuario: string): Promise<string | null> => {
+      const e = carregar();
+      const lead = e.leads.find((l) => l.id === id);
+      if (!lead) return "Contato não encontrado.";
+      if (motivo.trim().length < 3) return "Informe o motivo da exclusão.";
+      if (meta.modo === "banco") return enviar("excluirContato", { id, motivo: motivo.trim() });
+      const agora = new Date().toISOString();
+      const meus = e.pedidos.filter((p) => p.leadId === id);
+      const logs: LogPedido[] = meus.map((p) => ({ id: crypto.randomUUID(), pedidoId: p.id, contatoId: id, acao: "excluiu", detalhe: `Contato ${lead.nome || "Sem nome"} excluído. Motivo: ${motivo.trim()}`, usuario, em: agora, dados: { ...p, clienteNome: lead.nome } }));
+      return muda((x) => ({ leads: x.leads.filter((l) => l.id !== id), pedidos: x.pedidos.filter((p) => p.leadId !== id), logs: [...logs, ...x.logs] }));
+    },
     /** Só no demo: volta aos dados de exemplo. */
     restaurarExemplo: () => (meta.modo === "demo" ? salvar(seed()) : null),
   };

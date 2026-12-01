@@ -8,13 +8,12 @@ import { Svg } from "../ui/Svg";
 import Hoverable from "../ui/Hoverable";
 import Menu, { MenuItem } from "../ui/Menu";
 import { useFecharComEsc } from "../ui/useFecharComEsc";
-import { Foto } from "./FunilEncomenda";
 import { LinkWhatsapp } from "../ui/BotaoWhatsapp";
 import { LinkPedidoCliente } from "./LinkAcompanhamento";
-import { EditarPedidoModal, ExcluirPedidoModal, HistoricoPedido, PedidosExcluidos } from "./EditarPedido";
+import { EditarPedidoModal, ExcluirContatoModal, ExcluirPedidoModal, HistoricoPedido, PedidosExcluidos } from "./EditarPedido";
 import { useApp } from "../store";
 import {
-  LEAD_STATUS, podeEditarPedido, podeExcluirPedido, corLead, corPedido, dataBR, enderecoLinha, itensDoPedido, linkWhatsapp, numeroPedido, resumoItensCurto, useEncomendas,
+  LEAD_STATUS, podeEditarPedido, podeExcluirPedido, corLead, corPedido, dataBR, enderecoLinha, itensDoPedido, linkWhatsapp, numeroPedido, useEncomendas,
   type LeadStatus, type PedidoStatus,
 } from "@/lib/encomendas";
 
@@ -36,6 +35,7 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
   const editaCrm = canEditPage("encomendas-crm");
   const [editando, setEditando] = useState<string | null>(null);
   const [excluindo, setExcluindo] = useState<string | null>(null);
+  const [excluindoContato, setExcluindoContato] = useState(false);
   const excluidos = (logs ?? []).filter((l) => l.acao === "excluiu" && l.contatoId === leadId);
   const logsDe = (pedidoId: string) => (logs ?? []).filter((l) => l.pedidoId === pedidoId);
   const lead = leads.find((l) => l.id === leadId);
@@ -59,6 +59,7 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
       {popupStatus}
       {editando && meus.some((p) => p.id === editando) && <EditarPedidoModal pedido={meus.find((p) => p.id === editando)!} usuario={currentUser.nome} onClose={() => setEditando(null)} />}
       {excluindo && meus.some((p) => p.id === excluindo) && <ExcluirPedidoModal pedido={meus.find((p) => p.id === excluindo)!} usuario={currentUser.nome} onClose={() => setExcluindo(null)} onExcluido={() => setAberto(null)} />}
+      {excluindoContato && <ExcluirContatoModal lead={lead} pedidos={meus} usuario={currentUser.nome} onClose={() => setExcluindoContato(false)} onExcluido={onClose} />}
       <div onClick={onClose} style={css("position:fixed; inset:0; z-index:62; background:rgba(20,24,40,.32);")} />
       <div className="m-drawer" style={css("position:fixed; top:0; right:0; bottom:0; z-index:63; background:#FAFAFB; box-shadow:-10px 0 44px rgba(20,24,40,.18); width:640px; max-width:96vw; display:flex; flex-direction:column;")}>
         <div style={css("flex:none; display:flex; align-items:center; gap:12px; padding:18px 22px; background:#fff; border-bottom:1px solid #ECEDF1;")}>
@@ -79,54 +80,33 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
             <Stat titulo="Próxima entrega" valor={proxima ? `${dataBR(proxima.data)} às ${proxima.hora}` : "—"} sub={proxima ? `${proxima.tipo}${proxima.tipo === "Retirada" && proxima.unidadeNome ? ` · ${proxima.unidadeNome}` : ""} · ${proxima.status}` : "nada pendente"} />
           </div>
 
-          {lead.resumo && (
-            <Card titulo="Resumo do pedido">
-              {lead.resumo.split("\n").map((l, i) => {
-                const [k, ...v] = l.split(": ");
-                return <Linha key={i} k={k} v={v.join(": ")} />;
-              })}
-            </Card>
-          )}
-
-          <Card titulo="Contato">
-            <Linha k="Nome" v={lead.nome || "—"} />
-            <Linha k="Telefone" v={
-              <span style={css("display:inline-flex; align-items:center; gap:8px;")}>
-                {foneBR(lead.numero)}
-                {hrefWpp && <LinkWhatsapp href={hrefWpp} mensagem={msgWpp} para={lead.nome || foneBR(lead.numero)} size={26} />}
-              </span>
-            } />
-          </Card>
-
-          <Card titulo="Atividade">
-            <Linha k="Status" v={
-              <Seletor disabled={!canEdit} valor={lead.status} cor={corLead(lead.status)} opcoes={LEAD_STATUS.map((s) => ({ v: s.key, cor: s.cor }))} onChange={(v) => setLeadStatus(lead.id, v as LeadStatus)} />
-            } />
-            <Linha k="Último contato" v={dataHora(lead.ultimoContato)} />
-            <Linha k="Criado em" v={dataHora(lead.criadoEm)} />
-          </Card>
-
           <div>
             <div style={css("font-size:12px; font-weight:800; letter-spacing:.3px; text-transform:uppercase; color:#9398A6; margin:4px 0 8px;")}>Pedidos do cliente</div>
             {meus.length === 0 && <div style={css("font-size:13px; color:#B6BAC4; background:#fff; border:1px solid #ECEDF1; border-radius:12px; padding:14px;")}>Nenhum pedido ainda.</div>}
             <div style={css("display:flex; flex-direction:column; gap:8px;")}>
               {meus.map((p) => {
                 const itens = itensDoPedido(p);
-                const prod = produtoDe(itens[0].produtoId);
                 const ab = aberto === p.id;
                 return (
                   <div key={p.id} style={css(`background:#fff; border:1px solid #ECEDF1; border-left:4px solid ${corPedido(p.status)}; border-radius:12px; overflow:hidden;`)}>
-                    <Hoverable onClick={() => setAberto(ab ? null : p.id)} s={css("display:flex; align-items:center; gap:12px; padding:10px 12px; cursor:pointer;")} hover="background:#FAFAFB">
-                      <span style={css("width:44px; height:44px; border-radius:10px; overflow:hidden; flex:none;")}><Foto src={prod?.foto ?? null} alt="" proporcao="1/1" cortar miniatura /></span>
+                    <Hoverable onClick={() => setAberto(ab ? null : p.id)} s={css("display:flex; align-items:flex-start; gap:12px; padding:12px 14px 8px; cursor:pointer;")} hover="background:#FAFAFB">
                       <div style={css("flex:1; min-width:0;")}>
-                        <div style={css("font-size:13.5px; font-weight:800; line-height:1.3;")}>{resumoItensCurto(itens)}</div>
-                        <div style={css("font-size:12px; color:#7A8090; margin-top:2px;")}>{p.tipo} · {dataBR(p.data)} às {p.hora} · #{numeroPedido(p.id)}</div>
+                        <div style={css("display:flex; align-items:center; gap:8px; flex-wrap:wrap;")}>
+                          <span style={css("font-size:14px; font-weight:800;")}>Pedido #{numeroPedido(p.id)}</span>
+                          <span style={css(`font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:${corPedido(p.status)}1F; color:${corPedido(p.status)};`)}>{p.status}</span>
+                        </div>
+                        <div style={css("font-size:13px; color:#3A3F4C; font-weight:600; margin-top:4px; line-height:1.4;")}>{itens.map((i) => `${i.quantidade}× ${produtoDe(i.produtoId)?.nome ?? i.produtoNome}`).join(" · ")}</div>
+                        <div style={css("font-size:12px; color:#7A8090; margin-top:3px;")}>{p.tipo}{p.tipo === "Retirada" && (p.unidadeNome ?? unidadeDe(p.unidadeId)?.nome) ? ` · ${p.unidadeNome ?? unidadeDe(p.unidadeId)?.nome}` : ""} · {dataBR(p.data)} às {p.hora}</div>
                       </div>
-                      <div style={css("text-align:right; flex:none;")}>
-                        <div style={css("font-size:13.5px; font-weight:800;")}>{brl(p.total)}</div>
-                        <span style={css(`display:inline-block; margin-top:3px; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:${corPedido(p.status)}1F; color:${corPedido(p.status)};`)}>{p.status}</span>
+                      <div style={css("text-align:right; flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:4px;")}>
+                        <div style={css("font-size:15px; font-weight:800;")}>{brl(p.total)}</div>
+                        <span style={css("font-size:11.5px; font-weight:700; color:#955C6B;")}>{ab ? "Fechar ▴" : "Detalhes ▾"}</span>
                       </div>
                     </Hoverable>
+                    <div style={css("display:flex; align-items:center; gap:8px; padding:0 14px 12px; flex-wrap:wrap;")}>
+                      <span style={css("font-size:12px; font-weight:700; color:#7A8090;")}>Link do pedido:</span>
+                      <LinkPedidoCliente pedidoId={p.id} />
+                    </div>
                     {ab && (
                       <div style={css("border-top:1px solid #F0F1F4; padding:10px 14px 12px; display:flex; flex-direction:column; gap:2px;")}>
                         <Linha k="Status do pedido" v={
@@ -153,7 +133,6 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
                         {p.tipo === "Retirada" && <Linha k="Loja" v={p.unidadeNome ?? unidadeDe(p.unidadeId)?.nome ?? "—"} />}
                         {p.tipo === "Entrega" && <Linha k="Endereço" v={enderecoLinha(p.endereco)} />}
                         <Linha k={p.tipo === "Entrega" ? "Entrega em" : "Retirada em"} v={`${dataBR(p.data)} às ${p.hora}`} />
-                        <Linha k="Acompanhamento" v={<LinkPedidoCliente pedidoId={p.id} />} />
                         <Linha k="Registrado em" v={`${dataHora(p.criadoEm)}${p.origem === "autoatendimento" ? " · autoatendimento" : ""}`} />
                         {logsDe(p.id).length > 0 && (
                           <div style={css("margin-top:8px; padding-top:10px; border-top:1px dashed #ECEDF1;")}>
@@ -181,6 +160,31 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
               <div style={css("margin-top:10px; font-size:12px; color:#7A8090;")}>Confirmou o PIX? Mude o pedido para <b>Confirmado com o cliente</b>: o WhatsApp abre com a mensagem de confirmação pronta e o pedido entra na fila de produção. Depois o status anda sozinho: <b>Em produção</b> (Produção começou), <b>Pronto para retirada</b> (loja recebeu) e <b>Entregue</b> (loja entregou).</div>
             )}
           </div>
+
+          <Card titulo="Contato">
+            <Linha k="Nome" v={lead.nome || "—"} />
+            <Linha k="Telefone" v={
+              <span style={css("display:inline-flex; align-items:center; gap:8px;")}>
+                {foneBR(lead.numero)}
+                {hrefWpp && <LinkWhatsapp href={hrefWpp} mensagem={msgWpp} para={lead.nome || foneBR(lead.numero)} size={26} />}
+              </span>
+            } />
+          </Card>
+
+          <Card titulo="Atividade">
+            <Linha k="Status" v={
+              <Seletor disabled={!canEdit} valor={lead.status} cor={corLead(lead.status)} opcoes={LEAD_STATUS.map((s) => ({ v: s.key, cor: s.cor }))} onChange={(v) => setLeadStatus(lead.id, v as LeadStatus)} />
+            } />
+            <Linha k="Último contato" v={dataHora(lead.ultimoContato)} />
+            <Linha k="Criado em" v={dataHora(lead.criadoEm)} />
+          </Card>
+
+          {canSeeAll && canEdit && (
+            <div style={css("display:flex; align-items:center; gap:10px; flex-wrap:wrap; border:1px dashed #F3D3D5; border-radius:12px; padding:12px 14px; background:#fff;")}>
+              <div style={css("flex:1; min-width:200px; font-size:12.5px; color:#7A8090;")}><b style={css("color:#3A3F4C;")}>Excluir contato</b> — apaga o cliente e todos os pedidos dele. Tudo fica registrado no histórico, com o motivo.</div>
+              <Hoverable as="button" onClick={() => setExcluindoContato(true)} s={css("display:inline-flex; align-items:center; gap:6px; border:1px solid #F3D3D5; background:#fff; color:#CC3338; cursor:pointer; font-size:12.5px; font-weight:700; padding:7px 12px; border-radius:9px;")} hover="background:#FDECEC"><Svg size={14} sw={2.2}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></Svg>Excluir contato</Hoverable>
+            </div>
+          )}
         </div>
       </div>
     </>

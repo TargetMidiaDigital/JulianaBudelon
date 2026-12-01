@@ -195,7 +195,7 @@ export default function LojaEncomendas() {
     <div style={css("padding:56px 16px; text-align:center; color:#9398A6;")}>
       <div style={css(`width:56px; height:56px; margin:0 auto 12px; border-radius:16px; background:${COR}12; color:${COR}; display:flex; align-items:center; justify-content:center;`)}><Svg size={26} sw={1.8}><path d="M4 11h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" /><path d="M3 7h18v4H3zM12 7v14" /></Svg></div>
       <div style={css("font-size:15px; font-weight:800; color:#3A3F4C;")}>{texto}</div>
-      <div style={css("font-size:13px; margin-top:4px;")}>As encomendas aparecem aqui quando o pagamento é confirmado no CRM.</div>
+      <div style={css("font-size:13px; margin-top:4px;")}>As encomendas aparecem aqui quando o pagamento é confirmado em Encomendas → Encomendas.</div>
     </div>
   );
 

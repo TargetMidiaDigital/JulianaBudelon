@@ -7,7 +7,7 @@ import { brl } from "@/lib/format";
 import { Svg } from "../ui/Svg";
 import Hoverable from "../ui/Hoverable";
 import { useFecharComEsc } from "../ui/useFecharComEsc";
-import { dataBR, itensDoPedido, numeroPedido, resumoItens, useEncomendas, type LogPedido, type PedidoEncomenda } from "@/lib/encomendas";
+import { dataBR, itensDoPedido, numeroPedido, resumoItens, useEncomendas, type Lead, type LogPedido, type PedidoEncomenda } from "@/lib/encomendas";
 
 /**
  * CRM de Encomendas: editar e excluir pedido, com histórico (quem fez o quê e quando).
@@ -148,7 +148,7 @@ export function ExcluirPedidoModal({ pedido, usuario, onClose, onExcluido }: { p
         <label><span style={css(rot)}>Motivo da exclusão *</span>
           <textarea autoFocus value={motivo} maxLength={500} rows={3} placeholder="Ex.: cliente fez o pedido duas vezes por engano" onChange={(e) => setMotivo(e.target.value)} style={css(inp + " resize:vertical;")} />
         </label>
-        <div style={css("font-size:12px; color:#7A8090;")}>O pedido sai do CRM, da Agenda e da loja, mas fica guardado no histórico do contato com o motivo, o seu nome e o horário.</div>
+        <div style={css("font-size:12px; color:#7A8090;")}>O pedido sai de Encomendas, da Agenda e da loja, mas fica guardado no histórico do contato com o motivo, o seu nome e o horário.</div>
       </div>
     </Janela>
   );
@@ -197,5 +197,43 @@ export function PedidosExcluidos({ logs }: { logs: LogPedido[] }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Exclui o contato e todos os pedidos dele (Administrador/Gerente), com motivo; tudo vai para o histórico. */
+export function ExcluirContatoModal({ lead, pedidos, usuario, onClose, onExcluido }: { lead: Lead; pedidos: PedidoEncomenda[]; usuario: string; onClose: () => void; onExcluido?: () => void }) {
+  const { excluirContato } = useEncomendas();
+  const [motivo, setMotivo] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const entregues = pedidos.filter((p) => p.status === "Entregue").length;
+  const emAndamento = pedidos.filter((p) => p.status !== "Entregue" && p.status !== "Verificar pagamento").length;
+  const excluir = async () => {
+    if (motivo.trim().length < 3) { setErro("Informe o motivo da exclusão."); return; }
+    setErro(null); setSalvando(true);
+    const r = await excluirContato(lead.id, motivo, usuario);
+    setSalvando(false);
+    if (r) setErro(r); else { onClose(); onExcluido?.(); }
+  };
+  return (
+    <Janela titulo={`Excluir contato ${lead.nome || ""}`.trim()} largura={480} onClose={onClose} rodape={<>
+      {erro && <span style={css("flex:1; font-size:12.5px; color:#CC3338; font-weight:600;")}>{erro}</span>}
+      <Botao onClick={onClose}>Cancelar</Botao>
+      <Botao onClick={excluir} cor="#CC3338" disabled={salvando}>{salvando ? "Excluindo…" : "Excluir contato"}</Botao>
+    </>}>
+      <div style={css("display:flex; flex-direction:column; gap:12px; font-size:13.5px; color:#5B6472; line-height:1.55;")}>
+        <div>O contato <b style={css("color:#1B1B28;")}>{lead.nome || "sem nome"}</b> sai de Encomendas, de Vendas e da Agenda{pedidos.length ? <>, junto com <b style={css("color:#1B1B28;")}>{pedidos.length} pedido{pedidos.length === 1 ? "" : "s"}</b> ({brl(pedidos.reduce((s, p) => s + p.total, 0))})</> : ""}.</div>
+        {(emAndamento > 0 || entregues > 0) && (
+          <div style={css("background:#FFF4DB; color:#7A5512; border-radius:10px; padding:9px 12px; font-size:12.5px;")}>
+            {emAndamento > 0 && <>{emAndamento} pedido{emAndamento === 1 ? " já confirmado" : "s já confirmados"}: as tarefas ainda abertas na Produção e na loja serão apagadas. </>}
+            {entregues > 0 && <>{entregues} pedido{entregues === 1 ? " entregue sai" : "s entregues saem"} do faturamento.</>}
+          </div>
+        )}
+        <label><span style={css(rot)}>Motivo da exclusão *</span>
+          <textarea autoFocus value={motivo} maxLength={500} rows={3} placeholder="Ex.: contato de teste / cadastro duplicado" onChange={(e) => setMotivo(e.target.value)} style={css(inp + " resize:vertical;")} />
+        </label>
+        <div style={css("font-size:12px; color:#7A8090;")}>Cada pedido fica guardado no histórico com o motivo, o seu nome e o horário.</div>
+      </div>
+    </Janela>
   );
 }

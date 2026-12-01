@@ -484,3 +484,41 @@ export async function excluirPedido(sb: SB, id: string, motivo: string, usuarioI
 
 const resumoCurto = (p: PedidoEncomenda) => itensDoPedido(p).map((i) => `${i.quantidade}× ${i.produtoNome}`).join(", ");
 const brlTxt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/**
+ * Exclui o contato e TODOS os pedidos dele (inclusive entregues). Cada pedido vai para o histórico
+ * com o retrato completo e o motivo; as tarefas abertas dos pedidos são apagadas. O histórico
+ * é gravado antes de apagar: sem ele, nada é excluído.
+ */
+export async function excluirContato(sb: SB, id: string, motivo: string, usuarioId: string): Promise<string | null> {
+  if (!idValido(id)) return "Contato inválido.";
+  const { data: ct } = await sb.from("enc_contato").select("*").eq("id", id).maybeSingle();
+  const contato = ct as RowContato | null;
+  if (!contato) return "Contato não encontrado.";
+  const { data: ps } = await sb.from("enc_pedido").select("*").eq("contato_id", id);
+  const pedidos = ((ps ?? []) as RowPedido[]).map(paraPedido);
+  const quem = `${contato.nome || "Sem nome"} (${contato.numero})`;
+  for (const p of pedidos) {
+    const falha = await registrarLogPedido(sb, {
+      pedidoId: p.id, contatoId: id, acao: "excluiu", usuarioId,
+      detalhe: `Contato ${quem} excluído. Motivo: ${motivo}; pedido de ${resumoCurto(p)} · ${brlTxt(p.total)} · status "${p.status}"`,
+      dados: { ...p, clienteNome: contato.nome },
+    });
+    if (falha) return `Não foi possível registrar o histórico (rode a migração 0037): ${falha}`;
+  }
+  if (!pedidos.length) {
+    const falha = await registrarLogPedido(sb, { pedidoId: `contato-${id}`, contatoId: id, acao: "excluiu", usuarioId, detalhe: `Contato ${quem} excluído (sem pedidos). Motivo: ${motivo}` });
+    if (falha) return `Não foi possível registrar o histórico (rode a migração 0037): ${falha}`;
+  }
+  // Tarefas ainda abertas dos pedidos (Produção e loja); as concluídas ficam no histórico das tarefas.
+  for (const p of pedidos) {
+    const { data: ts } = await sb.from("tarefas").select("id, status").or(`id.like.*-encp-${p.id},id.like.*-encl-${p.id}`);
+    const abertas = ((ts ?? []) as { id: string; status: string }[]).filter((t) => t.status !== "concluida" && t.status !== "validada").map((t) => t.id);
+    if (abertas.length) {
+      const { error } = await sb.from("tarefas").delete().in("id", abertas);
+      if (error) return `Não foi possível apagar as tarefas dos pedidos: ${error.message}`;
+    }
+  }
+  const { error } = await sb.from("enc_contato").delete().eq("id", id); // pedidos caem junto (on delete cascade)
+  return error ? error.message : null;
+}
