@@ -33,7 +33,7 @@ export type Guia = {
   blocos: Bloco[];
 };
 
-export const SETORES_TREINAMENTO = ["Visão geral", "Produção", "Lojas", "Encomendas", "RH", "Administrativo"];
+export const SETORES_TREINAMENTO = ["Visão geral", "Produção", "Lojas", "Encomendas", "Marketing", "RH", "Administrativo"];
 
 const COR = {
   verificar: "#9398A6", andamento: "#F76808", atrasada: "#E5484D", concluida: "#16A34A", validada: "#2563EB",
@@ -54,7 +54,7 @@ const BASE: Guia[] = [
         tipo: "fluxo",
         itens: [
           { rotulo: "Lista de Reposição", texto: "Gerente ou Administrador monta o pedido: quanto de cada produto vai para cada loja e a data de entrega." },
-          { rotulo: "Produção", texto: "O sistema cria uma tarefa por produto e loja. A fábrica produz e informa o que realmente fez." },
+          { rotulo: "Produção", texto: "O sistema confere o estoque livre da Fábrica: o que ela já tem atende as lojas e só o que falta vira tarefa (uma por produto e loja). A fábrica produz e informa o que realmente fez." },
           { rotulo: "Expedição", texto: "Uma tarefa por loja: separar os produtos, imprimir o romaneio e enviar." },
           { rotulo: "Lojas", texto: "Cada loja confere o que chegou e informa o que recebeu." },
           { rotulo: "Estoque", texto: "Atualizado sozinho: a produção soma na Fábrica; o recebimento tira da Fábrica e coloca na loja." },
@@ -73,6 +73,7 @@ const BASE: Guia[] = [
       { tipo: "dica", texto: "O status da reposição muda sozinho conforme as tarefas andam. Ninguém precisa atualizar a reposição à mão — só validar no final." },
       { tipo: "atencao", texto: "Pedidos só para a Fábrica (sem loja) geram apenas tarefa de produção: não há expedição nem recebimento." },
       { tipo: "dica", texto: "Encomendas de clientes seguem outro caminho (sem reposição e sem expedição) — veja “Como uma encomenda percorre o sistema”." },
+      { tipo: "dica", texto: "Quem tem permissão de edição em Produção, Expedição ou Lojas conclui qualquer tarefa da sua tela, mesmo as que estão no nome de quem criou a reposição." },
     ],
   },
   {
@@ -105,6 +106,7 @@ const BASE: Guia[] = [
         ],
       },
       { tipo: "dica", texto: "Só a confirmação do pagamento é feita à mão no CRM. Depois disso o pedido anda sozinho, conforme a Produção e a loja atualizam as tarefas delas." },
+      { tipo: "dica", texto: "Pedido errado ou duplicado? No CRM dá para editar (antes de confirmar o pagamento) ou excluir o pedido, com o motivo. Tudo fica no histórico: quem fez, o quê e quando." },
     ],
   },
   {
@@ -150,9 +152,21 @@ const BASE: Guia[] = [
           "Em Produção → Lista de Reposição, clique em “+ Nova reposição”.",
           "O título já vem preenchido com a data (ex.: “Pedido 24/10/2026”); troque se quiser.",
           "Escolha a data de Entrega — é obrigatória e vira o prazo de todas as tarefas.",
-          "Na tabela de produtos, digite a quantidade de cada produto para a Fábrica e para cada loja (Centro, Santa Mônica, Coqueiros, Areias, Roçado, Pagani). Use a busca para achar o produto.",
-          "Confira o rodapé: ele mostra quantos produtos e lojas entram e quantas tarefas serão criadas.",
-          "Clique em “Criar reposição”. As tarefas de Produção, Expedição e Lojas aparecem na hora nas listas de cada setor.",
+          "Na tabela de produtos, digite a quantidade de cada produto para a Fábrica e para cada loja da operação. Use a busca para achar o produto.",
+          "Confira o quadro “Necessidade real de produção”: para cada produto ele mostra o que vai para as lojas, o disponível na Fábrica, quanto sai do estoque e quanto vai para a produção.",
+          "Confira o rodapé: ele mostra quantos produtos entram e quantas tarefas serão criadas (e quantas unidades saem do estoque).",
+          "Clique em “Criar reposição”. As tarefas de Produção (só do que falta), Expedição e Lojas aparecem na hora nas listas de cada setor.",
+        ],
+      },
+      {
+        tipo: "lista",
+        titulo: "Necessidade real de produção (estoque da Fábrica)",
+        itens: [
+          { rotulo: "Disponível na Fábrica", texto: "O estoque da Fábrica menos o que outras reposições em aberto ainda vão levar de lá. Assim o mesmo estoque não é contado duas vezes." },
+          { rotulo: "Do estoque", texto: "O que o disponível atende das lojas. Isso não vira tarefa de produção: vai direto para a Expedição e para a loja." },
+          { rotulo: "Produzir", texto: "O que falta para as lojas mais a parte pedida para a própria Fábrica (essa é sempre produzida, para repor o estoque)." },
+          { rotulo: "✓ estoque suficiente", texto: "O estoque cobre tudo: o produto não gera nenhuma tarefa de produção." },
+          { rotulo: "Histórico", texto: "A reposição registra quanto de cada produto saiu do estoque." },
         ],
       },
       {
@@ -171,11 +185,12 @@ const BASE: Guia[] = [
         itens: [
           "Para acompanhar no meio do caminho, abra a reposição e clique em “Relatório” a qualquer momento: o traço (—) indica etapa ainda sem registro.",
           "Quando todas as tarefas forem concluídas, a reposição fica “Concluída” sozinha.",
-          "Abra a reposição e clique em “Relatório”: ele compara o pedido com o produzido, o separado e o recebido, e destaca as diferenças.",
+          "Abra a reposição e clique em “Relatório”: ele compara o pedido com o produzido, o separado e o recebido, e destaca as diferenças. O que saiu do estoque aparece como “estoque” (ou “+N est.”) e não conta como falta de produção.",
           "Conferido, mude o status para “Validada”. Se precisar, imprima ou salve o relatório em PDF (A4).",
         ],
       },
       { tipo: "atencao", texto: "Excluir uma reposição apaga também todas as tarefas dela. Use só para pedido lançado por engano." },
+      { tipo: "dica", texto: "No celular, o relatório abre dentro do app, com “← Voltar” e “Imprimir / PDF” no topo." },
     ],
   },
   {
@@ -187,7 +202,7 @@ const BASE: Guia[] = [
     quem: "Equipe de Produção",
     blocos: [
       { tipo: "lista", titulo: "Como a tarefa chega", itens: [
-        { rotulo: "Da reposição", texto: "Uma tarefa por produto e loja. Ex.: “Banoffinha - Centro: 10”. O prazo é a data de entrega da reposição; dentro da tarefa aparece a reposição de origem." },
+        { rotulo: "Da reposição", texto: "Uma tarefa por produto e loja, só com o que precisa ser produzido. Ex.: “Banoffinha - Centro: 10”. Se parte saiu do estoque da Fábrica, a descrição avisa. O prazo é a data de entrega da reposição." },
         { rotulo: "Das encomendas", texto: "Uma tarefa por pedido de cliente, criada quando o pagamento é confirmado no CRM. Ex.: “Encomenda - 2× Cheesecake Pistache + 2 itens - Maria - 20/12/2026”. A descrição lista todos os produtos, a observação de cada um, a loja e o horário de retirada (o prazo)." },
         { rotulo: "Filtro no topo", texto: "Todas / Lista de reposição / Encomendas mostra só as tarefas de cada origem." },
         { rotulo: "Filtrar → Loja", texto: "Marque uma ou várias lojas (ex.: Santa Mônica, Coqueiros e Areias) para ver só as tarefas delas. “Todas as lojas” limpa. Vale também em Expedição e Lojas." },
@@ -212,7 +227,15 @@ const BASE: Guia[] = [
           "Confirme. O sistema soma o produzido no estoque da Fábrica e registra no histórico do produto e da tarefa.",
         ],
       },
+      { tipo: "passos", titulo: "Relatório da produção", itens: [
+        "Na tela Produção, clique em “Relatório”.",
+        "Escolha o período pela data de entrega das reposições: Hoje, Próximos 7 dias, Este mês, Últimos 7 ou 30 dias, ou datas à escolha.",
+        "Escolha as lojas (todas ou só as que marcar) e os produtos (todos ou um produto específico).",
+        "Veja, por loja e produto, o pedido, o produzido, o separado e o recebido, com as divergências. “—” = etapa ainda sem registro; “*” = parte registrada.",
+        "Clique em “Gerar PDF / Imprimir” para salvar ou imprimir (A4).",
+      ] },
       { tipo: "dica", texto: "Use o Quadro (colunas por status) para enxergar o dia e a Lista para filtrar por responsável, prazo ou status." },
+      { tipo: "dica", texto: "Quem tem permissão de edição na Produção conclui qualquer tarefa da tela, mesmo as que estão no nome de quem criou a reposição. Se o sistema recusar uma gravação, aparece um aviso com o motivo." },
       { tipo: "atencao", texto: "Encomenda não passa pela Expedição: a tarefa já diz para qual loja ela vai e o horário em que o cliente retira. Ela precisa estar pronta e na loja antes disso." },
       { tipo: "atencao", texto: "Reabrir uma tarefa concluída desfaz a entrada no estoque. Só reabra se a conferência estiver errada." },
     ],
@@ -228,6 +251,7 @@ const BASE: Guia[] = [
       { tipo: "lista", titulo: "Como a tarefa chega", itens: [
         { rotulo: "Uma tarefa por loja", texto: "Ex.: “Expedição - Centro - 24/10/2026”, com a lista de produtos e quantidades daquela loja." },
         { rotulo: "Fábrica não entra", texto: "O que fica na Fábrica não gera expedição." },
+        { rotulo: "Inclui o que veio do estoque", texto: "A tarefa traz tudo o que a loja pediu — o produzido agora e o que já estava no estoque da Fábrica." },
       ] },
       {
         tipo: "status",
@@ -249,6 +273,7 @@ const BASE: Guia[] = [
         ],
       },
       { tipo: "dica", texto: "A expedição não mexe no estoque: o produto só sai da Fábrica quando a loja confirma o recebimento." },
+      { tipo: "dica", texto: "Qualquer pessoa com edição na Expedição conclui as tarefas da tela. No celular, o romaneio abre dentro do app com “← Voltar” e “Imprimir / PDF”." },
     ],
   },
   {
@@ -261,19 +286,20 @@ const BASE: Guia[] = [
     blocos: [
       { tipo: "lista", titulo: "Organização", itens: [
         { rotulo: "Categorias", texto: "Os produtos ficam agrupados como na planilha de reposição: Frutas, Caseirinhos, Brownies, Copinhos, Bolos Gelados, Bolos de Potes, Congelados, Tortas Acrílico Fatia e Encomendas." },
-        { rotulo: "Colunas por local", texto: "Fábrica, Centro, Santa Mônica, Coqueiros, Areias, Roçado e Pagani — o saldo de cada um." },
+        { rotulo: "Colunas por local", texto: "Fábrica e cada loja da operação (na ordem de Configurações → Lojas) — o saldo de cada um." },
         { rotulo: "Detalhe do produto", texto: "Clique no produto para ver o histórico de todas as movimentações (quem, quando e por quê)." },
       ] },
       { tipo: "fluxo", titulo: "O que muda os números", itens: [
         { rotulo: "Produção concluída", texto: "Soma o produzido na Fábrica." },
         { rotulo: "Recebimento concluído", texto: "Tira da Fábrica e coloca na loja que recebeu." },
+        { rotulo: "Reposição nova", texto: "Não muda os números na hora, mas usa o estoque livre da Fábrica para decidir quanto produzir. O que sai do estoque só deixa a Fábrica no recebimento da loja." },
         { rotulo: "Encomenda", texto: "Só para produtos de encomenda ligados a um item do Estoque: a produção soma na Fábrica, o “Recebido” da loja tira da Fábrica e coloca na loja, e o “Entregue” dá baixa na loja." },
         { rotulo: "Ajuste manual", texto: "Quem tem permissão de edição pode corrigir o número na célula; fica no histórico." },
       ] },
       { tipo: "passos", titulo: "Relatório de estoque", itens: [
         "Clique em “Relatório” no topo da tela.",
         "Escolha uma, várias ou todas as lojas.",
-        "Imprima ou salve em PDF (A4).",
+        "Imprima ou salve em PDF (A4). No celular, o relatório abre dentro do app: use “← Voltar” para sair.",
       ] },
       { tipo: "atencao", texto: "O estoque é dado real da operação. Corrija à mão só com contagem física feita — o ajuste vale na hora para todos." },
     ],
@@ -400,8 +426,72 @@ const BASE: Guia[] = [
         { rotulo: "Ícone de link", texto: "Copia o link de acompanhamento do pedido para mandar ao cliente." },
         { rotulo: "Clique no cartão", texto: "Abre o contato com todos os pedidos dele e, em cada um, os itens com preço e observação." },
       ] },
+      { tipo: "lista", titulo: "Editar ou excluir um pedido", itens: [
+        { rotulo: "Onde", texto: "Abra o contato, clique no pedido e use “Editar pedido” ou “Excluir pedido”." },
+        { rotulo: "Editar", texto: "Data, horário, loja, quantidades, observações, tirar um produto e (na entrega) a taxa. O total é recalculado. Só enquanto o pedido está em “Verificar pagamento”." },
+        { rotulo: "Excluir", texto: "Administrador ou Gerente, com o motivo obrigatório (ex.: “cliente fez o pedido duas vezes”). Apaga junto as tarefas do pedido ainda não concluídas. Pedido “Entregue” não pode ser excluído." },
+        { rotulo: "Histórico", texto: "Cada pedido mostra quem editou, o que mudou e quando; a mudança de status também entra. O pedido excluído fica no contato em “Pedidos excluídos”, com o motivo, quem excluiu e o horário." },
+      ] },
       { tipo: "dica", texto: "O cliente acompanha tudo pelo link: Pedido recebido → Pagamento confirmado → Em produção → Pronto para retirada → Retirado. A página não mostra as observações do pedido nem o telefone da loja." },
       { tipo: "atencao", texto: "Só passe para “Confirmado com o cliente” com o PIX conferido: é isso que manda o pedido para a Produção." },
+      { tipo: "dica", texto: "Depois de confirmado, o pedido não é mais editado (já gerou as tarefas). Se estiver errado, exclua com o motivo e registre de novo." },
+    ],
+  },
+  {
+    id: "encomendas-vendas",
+    setor: "Encomendas",
+    titulo: "Vendas: acompanhar as encomendas vendidas",
+    resumo: "Todas as vendas em uma tabela: quem comprou, o quê, quanto, quando entrega e o faturamento do período.",
+    page: "encomendas-contatos",
+    quem: "Gestão / Atendimento",
+    blocos: [
+      { tipo: "lista", titulo: "A tabela (uma linha por venda)", itens: [
+        { rotulo: "Data e status", texto: "Quando o pedido foi feito e em que etapa está (Verificar pagamento → Entregue)." },
+        { rotulo: "Cliente e telefone", texto: "Nome, número do pedido e o botão do WhatsApp, que abre a conversa com uma mensagem sobre aquele pedido." },
+        { rotulo: "Produtos e Qtd.", texto: "O resumo do que foi comprado e o total de unidades." },
+        { rotulo: "Entrega", texto: "Data, horário e loja de retirada." },
+        { rotulo: "Valor e Pedidos", texto: "O total da venda e quantos pedidos o cliente já fez." },
+      ] },
+      { tipo: "lista", titulo: "No topo", itens: [
+        { rotulo: "Período", texto: "Tudo, Hoje, 7 dias, 30 dias ou Este mês (pela data do pedido)." },
+        { rotulo: "Números", texto: "Faturamento e ticket médio (vendas com pagamento confirmado), produtos vendidos, a entregar e aguardando pagamento." },
+        { rotulo: "Status", texto: "Filtra a tabela por etapa, com a contagem de cada uma." },
+        { rotulo: "Busca", texto: "Por cliente, telefone, produto ou número do pedido." },
+      ] },
+      { tipo: "passos", titulo: "Ver tudo de um cliente", itens: [
+        "Clique na venda.",
+        "Abre o cliente já no pedido clicado, com os outros pedidos dele abaixo.",
+        "Em cima: quantidade de pedidos, faturamento e ticket médio, produtos comprados e a próxima entrega.",
+      ] },
+      { tipo: "dica", texto: "Clique no título de uma coluna para ordenar (de novo inverte a ordem). No celular a tabela vira cartões." },
+    ],
+  },
+
+  // ───────────── Marketing ─────────────
+  {
+    id: "marketing-linkbio",
+    setor: "Marketing",
+    titulo: "Link na Bio: a página dos links",
+    resumo: "A página pública com os botões (Instagram, iFood, Encomendas), como editar o visual e acompanhar os cliques.",
+    page: "marketing-linkbio",
+    quem: "Administrador / Marketing",
+    blocos: [
+      { tipo: "lista", titulo: "Como funciona", itens: [
+        { rotulo: "Página pública", texto: "O endereço /bio do sistema é o link para colocar na bio do Instagram. Mostra a foto, o nome, a frase e os botões." },
+        { rotulo: "Botões", texto: "Cada botão leva a um lugar: Instagram, iFood, a página de Encomendas ou qualquer outro link." },
+        { rotulo: "Cliques", texto: "Cada visita e cada clique é contado, com a origem (Instagram, Facebook, direto…) e o aparelho (celular ou computador)." },
+      ] },
+      { tipo: "lista", titulo: "Abas da tela", itens: [
+        { rotulo: "Relatório", texto: "Visitas, cliques e taxa de clique no período, o gráfico por dia, os cliques de cada botão, de onde vieram e por qual aparelho." },
+        { rotulo: "Configurações", texto: "Perfil (foto, capa, nome e frase), estilo e cores (temas prontos), os botões (criar, editar, ligar/desligar e ordenar) e o rastreamento (Pixel da Meta). A prévia do celular mostra como fica antes de salvar." },
+      ] },
+      { tipo: "passos", titulo: "Adicionar ou mudar um botão", itens: [
+        "Em Marketing → Link na Bio, abra a aba Configurações.",
+        "Em Botões, clique em “Novo botão” (ou no botão que quer mudar).",
+        "Preencha o título, a frase de baixo e o link. Se quiser, coloque uma imagem.",
+        "Salve. Use as setas para mudar a ordem e a chave para esconder um botão sem apagar.",
+      ] },
+      { tipo: "dica", texto: "Desligar um botão é melhor que apagar: ele some da página, mas os cliques dele continuam no relatório." },
     ],
   },
 
@@ -602,7 +692,7 @@ const DIAGRAMAS: Record<string, Diagrama> = {
     raias: [R.gestao, R.producao, R.expedicao, R.loja, R.sistema],
     nos: [
       { id: "a", raia: "gestao", col: 0, forma: "inicio", texto: "Cria a reposição" },
-      { id: "b", raia: "sistema", col: 1, forma: "sistema", texto: "Gera as tarefas de cada setor" },
+      { id: "b", raia: "sistema", col: 1, forma: "sistema", texto: "Desconta o estoque da Fábrica e gera as tarefas" },
       { id: "c", raia: "producao", col: 2, texto: "Produz e informa o PRODUZIDO" },
       { id: "d", raia: "sistema", col: 3, forma: "sistema", texto: "Soma no estoque da Fábrica" },
       { id: "e", raia: "expedicao", col: 4, texto: "Separa, imprime o romaneio e envia" },
@@ -677,7 +767,7 @@ const DIAGRAMAS: Record<string, Diagrama> = {
     nos: [
       { id: "a", raia: "gestao", col: 0, forma: "inicio", texto: "+ Nova reposição" },
       { id: "b", raia: "gestao", col: 1, texto: "Entrega + quantidade por produto e loja" },
-      { id: "c", raia: "sistema", col: 2, forma: "sistema", texto: "Cria tarefas de Produção, Expedição e Lojas" },
+      { id: "c", raia: "sistema", col: 2, forma: "sistema", texto: "Usa o estoque livre e cria Produção (só o que falta), Expedição e Lojas" },
       { id: "d", raia: "setores", col: 3, texto: "Setores trabalham nas tarefas" },
       { id: "e", raia: "sistema", col: 4, forma: "sistema", texto: "Reposição vai para Em andamento → Concluída" },
       { id: "f", raia: "gestao", col: 5, texto: "Abre o Relatório" },
@@ -691,7 +781,7 @@ const DIAGRAMAS: Record<string, Diagrama> = {
     tipo: "diagrama",
     raias: [R.sistema, R.producao, R.gestao],
     nos: [
-      { id: "a", raia: "sistema", col: 0, forma: "inicio", texto: "Tarefa chega: produto × loja" },
+      { id: "a", raia: "sistema", col: 0, forma: "inicio", texto: "Tarefa chega: produto × loja (só o que falta)" },
       { id: "b", raia: "producao", col: 1, texto: "A verificar" },
       { id: "c", raia: "producao", col: 2, texto: "› Em produção" },
       { id: "x", raia: "sistema", col: 2, forma: "sistema", texto: "Prazo passou: vira Atrasada" },
