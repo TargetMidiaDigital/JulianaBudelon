@@ -6,7 +6,7 @@ import { parseConferencia } from "./conferencia";
 import { fmtNowBR } from "./format";
 import {
   CONFIG_PADRAO, CORES_DESTAQUE, DIAS, LEAD_STATUS, PEDIDO_STATUS, ordemPedido, VITRINE_PADRAO, categoriaAtiva, confirmaPagamento, efeitoEstoque, itensDoPedido, localDaUnidade, montarPedidoNovo, quantidadesPorEstoque, tarefasDaEncomenda, validarConfig, validarNovoPedido, vitrineDe,
-  idAcompanhamentoValido, montarAcompanhamento, MAX_ANTECEDENCIA_HORAS, limparHorarios, retiradaDasLojas, type LojaCadastro, type DiaKey, type JanelaDia,
+  idAcompanhamentoValido, montarAcompanhamento, aplicarEdicaoPedido, podeExcluirPedido, type EdicaoPedido, type LogPedido, MAX_ANTECEDENCIA_HORAS, limparHorarios, retiradaDasLojas, type LojaCadastro, type DiaKey, type JanelaDia,
   type Acompanhamento, type Categoria, type ItemPedido, type Compromisso, type ConfigEncomendas, type Lead, type NovoPedido, type PedidoEncomenda, type PedidoStatus, type ProdutoEncomenda, type Vitrine,
 } from "./encomendas-base";
 import type { Task } from "./types";
@@ -113,11 +113,12 @@ async function todas<T>(sb: SB, tabela: string, ordem: string): Promise<T[]> {
 
 /** Tudo o que o painel usa (Autoatendimento, CRM, Contatos, Agenda). */
 export async function lerTudo(sb: SB) {
-  const [catalogo, config, contatos, pedidos, compromissos] = await Promise.all([
+  const [catalogo, config, contatos, pedidos, compromissos, logs] = await Promise.all([
     lerCatalogo(sb, false), lerConfig(sb),
     todas<RowContato>(sb, "enc_contato", "criado_em"), todas<RowPedido>(sb, "enc_pedido", "criado_em"), todas<RowCompromisso>(sb, "enc_compromisso", "data"),
+    lerLogs(sb),
   ]);
-  return { ...catalogo, config, leads: contatos.map(paraLead), pedidos: pedidos.map(paraPedido), compromissos: compromissos.map(paraCompromisso) };
+  return { ...catalogo, config, leads: contatos.map(paraLead), pedidos: pedidos.map(paraPedido), compromissos: compromissos.map(paraCompromisso), logs };
 }
 
 // ── Validação das gravações do painel ───────────────────────────────────────
@@ -397,3 +398,89 @@ export async function mudarStatusPedido(sb: SB, id: string, status: PedidoStatus
   const { error } = await sb.from("enc_pedido").update(cols).eq("id", id);
   return error ? error.message : null;
 }
+
+// ── Histórico, edição e exclusão do pedido (CRM) ────────────────────────────
+
+type RowLog = { id: number | string; pedido_id: string; contato_id: string | null; acao: string; detalhe: string; usuario_nome: string; dados: unknown; em: string };
+const paraLog = (r: RowLog): LogPedido => ({
+  id: String(r.id), pedidoId: r.pedido_id, contatoId: r.contato_id ?? undefined, acao: r.acao as LogPedido["acao"], detalhe: r.detalhe ?? "",
+  usuario: r.usuario_nome || "—", em: r.em, dados: (r.dados as LogPedido["dados"]) ?? undefined,
+});
+
+/** Histórico (mais recente primeiro). Sem a tabela (migração 0037 não rodada) devolve vazio. */
+export async function lerLogs(sb: SB): Promise<LogPedido[]> {
+  const { data, error } = await sb.from("enc_pedido_log").select("*").order("em", { ascending: false }).limit(2000);
+  if (error) return [];
+  return ((data ?? []) as RowLog[]).map(paraLog);
+}
+
+async function nomeDoUsuario(sb: SB, usuarioId: string): Promise<string> {
+  if (usuarioId === "sistema") return "Sistema";
+  const { data } = await sb.from("usuarios").select("nome").eq("id", usuarioId).maybeSingle();
+  return (data as { nome?: string } | null)?.nome || "—";
+}
+
+/** Grava uma linha no histórico. Devolve o erro (ex.: tabela ainda não criada) ou null. */
+export async function registrarLogPedido(sb: SB, x: { pedidoId: string; contatoId?: string | null; acao: LogPedido["acao"]; detalhe: string; usuarioId: string; dados?: unknown }): Promise<string | null> {
+  const { error } = await sb.from("enc_pedido_log").insert({
+    pedido_id: x.pedidoId, contato_id: x.contatoId ?? null, acao: x.acao, detalhe: x.detalhe.slice(0, 4000), usuario_id: x.usuarioId,
+    usuario_nome: await nomeDoUsuario(sb, x.usuarioId), dados: x.dados ?? null,
+  });
+  return error ? error.message : null;
+}
+
+/** Edita o pedido (antes do pagamento confirmado) e registra o que mudou. */
+export async function editarPedido(sb: SB, id: string, e: EdicaoPedido, usuarioId: string): Promise<string | null> {
+  const { data } = await sb.from("enc_pedido").select("*").eq("id", id).maybeSingle();
+  if (!data) return "Pedido não encontrado.";
+  const p = paraPedido(data as RowPedido);
+  const cfg = await lerConfig(sb);
+  const lojas = await lerLojasCadastro(sb);
+  const r = aplicarEdicaoPedido(p, e, lojas.length ? retiradaDasLojas(lojas) : cfg.unidades, Math.max(cfg.maxPorPedido, 99));
+  if ("erro" in r) return r.erro;
+  if (!r.mudancas.length) return null;
+  const n = r.pedido;
+  const { error } = await sb.from("enc_pedido").update({
+    itens: n.itens, produto_id: n.produtoId, produto_nome: n.produtoNome, quantidade: n.quantidade, mensagem: null,
+    unidade_id: n.unidadeId ?? null, unidade_nome: n.unidadeNome ?? null, data: n.data, hora: n.hora, subtotal: n.subtotal, taxa: n.taxa, total: n.total,
+  }).eq("id", id).eq("status", "Verificar pagamento");
+  if (error) return error.message;
+  const falha = await registrarLogPedido(sb, { pedidoId: id, contatoId: p.leadId, acao: "editou", detalhe: r.mudancas.join("; "), usuarioId });
+  if (falha) console.error("[encomendas] pedido editado, mas o histórico falhou:", falha);
+  return null;
+}
+
+/**
+ * Exclui o pedido: guarda o retrato no histórico (com o motivo), apaga as tarefas dele que ainda
+ * não foram concluídas (Produção e loja) e por fim o pedido. Entregue não se exclui.
+ */
+export async function excluirPedido(sb: SB, id: string, motivo: string, usuarioId: string): Promise<string | null> {
+  if (!idValido(id)) return "Pedido inválido."; // o id entra no filtro das tarefas
+  const { data } = await sb.from("enc_pedido").select("*").eq("id", id).maybeSingle();
+  if (!data) return "Pedido não encontrado.";
+  const p = paraPedido(data as RowPedido);
+  if (!podeExcluirPedido(p)) return "Pedido entregue não pode ser excluído (a venda já foi concluída e o estoque da loja já deu baixa).";
+  const { data: ct } = await sb.from("enc_contato").select("nome").eq("id", p.leadId).maybeSingle();
+  const { data: ts } = await sb.from("tarefas").select("id, status").or(`id.like.*-encp-${id},id.like.*-encl-${id}`);
+  const tarefas = (ts ?? []) as { id: string; status: string }[];
+  const abertas = tarefas.filter((t) => t.status !== "concluida" && t.status !== "validada").map((t) => t.id);
+  const feitas = tarefas.length - abertas.length;
+  const detalhe = [
+    `Motivo: ${motivo}`,
+    `Pedido de ${resumoCurto(p)} · ${brlTxt(p.total)} · status "${p.status}"`,
+    abertas.length ? `apagou ${abertas.length} ${abertas.length === 1 ? "tarefa aberta" : "tarefas abertas"}` : "",
+    feitas ? `${feitas} ${feitas === 1 ? "tarefa já concluída ficou" : "tarefas já concluídas ficaram"} no histórico das tarefas` : "",
+  ].filter(Boolean).join("; ");
+  // Primeiro o histórico: se não gravar, não exclui (nunca some sem registro).
+  const falha = await registrarLogPedido(sb, { pedidoId: id, contatoId: p.leadId, acao: "excluiu", detalhe, usuarioId, dados: { ...p, clienteNome: (ct as { nome?: string } | null)?.nome ?? "" } });
+  if (falha) return `Não foi possível registrar o histórico (rode a migração 0037): ${falha}`;
+  if (abertas.length) {
+    const { error } = await sb.from("tarefas").delete().in("id", abertas);
+    if (error) return `Não foi possível apagar as tarefas do pedido: ${error.message}`;
+  }
+  const { error } = await sb.from("enc_pedido").delete().eq("id", id);
+  return error ? error.message : null;
+}
+
+const resumoCurto = (p: PedidoEncomenda) => itensDoPedido(p).map((i) => `${i.quantidade}× ${i.produtoNome}`).join(", ");
+const brlTxt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

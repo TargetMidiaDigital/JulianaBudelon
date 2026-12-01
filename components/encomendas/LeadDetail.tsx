@@ -11,9 +11,10 @@ import { useFecharComEsc } from "../ui/useFecharComEsc";
 import { Foto } from "./FunilEncomenda";
 import { LinkWhatsapp } from "../ui/BotaoWhatsapp";
 import { LinkPedidoCliente } from "./LinkAcompanhamento";
+import { EditarPedidoModal, ExcluirPedidoModal, HistoricoPedido, PedidosExcluidos } from "./EditarPedido";
 import { useApp } from "../store";
 import {
-  LEAD_STATUS, corLead, corPedido, dataBR, enderecoLinha, itensDoPedido, linkWhatsapp, numeroPedido, resumoItensCurto, useEncomendas,
+  LEAD_STATUS, podeEditarPedido, podeExcluirPedido, corLead, corPedido, dataBR, enderecoLinha, itensDoPedido, linkWhatsapp, numeroPedido, resumoItensCurto, useEncomendas,
   type LeadStatus, type PedidoStatus,
 } from "@/lib/encomendas";
 
@@ -27,10 +28,16 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
   onClose: () => void;
 }) {
   useFecharComEsc(true, onClose);
-  const { leads, pedidos, config, produtoDe, unidadeDe, setLeadStatus } = useEncomendas();
+  const { leads, pedidos, logs, config, produtoDe, unidadeDe, setLeadStatus } = useEncomendas();
   const { mudar: setPedidoStatus, popup: popupStatus } = useMudarStatusPedido();
   const mensagemDe = useMensagemConfirmacao();
-  const { workspace } = useApp();
+  const { workspace, currentUser, canEditPage, canSeeAll } = useApp();
+  // Editar/excluir pedido: quem edita o CRM; excluir, só Administrador/Gerente (acesso total).
+  const editaCrm = canEditPage("encomendas-crm");
+  const [editando, setEditando] = useState<string | null>(null);
+  const [excluindo, setExcluindo] = useState<string | null>(null);
+  const excluidos = (logs ?? []).filter((l) => l.acao === "excluiu" && l.contatoId === leadId);
+  const logsDe = (pedidoId: string) => (logs ?? []).filter((l) => l.pedidoId === pedidoId);
   const lead = leads.find((l) => l.id === leadId);
   const meus = pedidos.filter((p) => p.leadId === leadId).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
   const [aberto, setAberto] = useState<string | null>(pedidoAberto ?? (meus.length === 1 ? meus[0].id : null));
@@ -46,6 +53,8 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
   return (
     <>
       {popupStatus}
+      {editando && meus.some((p) => p.id === editando) && <EditarPedidoModal pedido={meus.find((p) => p.id === editando)!} usuario={currentUser.nome} onClose={() => setEditando(null)} />}
+      {excluindo && meus.some((p) => p.id === excluindo) && <ExcluirPedidoModal pedido={meus.find((p) => p.id === excluindo)!} usuario={currentUser.nome} onClose={() => setExcluindo(null)} onExcluido={() => setAberto(null)} />}
       <div onClick={onClose} style={css("position:fixed; inset:0; z-index:62; background:rgba(20,24,40,.32);")} />
       <div className="m-drawer" style={css("position:fixed; top:0; right:0; bottom:0; z-index:63; background:#FAFAFB; box-shadow:-10px 0 44px rgba(20,24,40,.18); width:640px; max-width:96vw; display:flex; flex-direction:column;")}>
         <div style={css("flex:none; display:flex; align-items:center; gap:12px; padding:18px 22px; background:#fff; border-bottom:1px solid #ECEDF1;")}>
@@ -140,12 +149,28 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
                         <Linha k={p.tipo === "Entrega" ? "Entrega em" : "Retirada em"} v={`${dataBR(p.data)} às ${p.hora}`} />
                         <Linha k="Acompanhamento" v={<LinkPedidoCliente pedidoId={p.id} />} />
                         <Linha k="Registrado em" v={`${dataHora(p.criadoEm)}${p.origem === "autoatendimento" ? " · autoatendimento" : ""}`} />
+                        {logsDe(p.id).length > 0 && (
+                          <div style={css("margin-top:8px; padding-top:10px; border-top:1px dashed #ECEDF1;")}>
+                            <div style={css("font-size:11.5px; font-weight:800; letter-spacing:.3px; text-transform:uppercase; color:#9398A6; margin-bottom:6px;")}>Histórico</div>
+                            <HistoricoPedido logs={logsDe(p.id)} />
+                          </div>
+                        )}
+                        {editaCrm && (podeEditarPedido(p) || (canSeeAll && podeExcluirPedido(p))) && (
+                          <div style={css("display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;")}>
+                            {podeEditarPedido(p) && <Hoverable as="button" onClick={() => setEditando(p.id)} s={css("display:inline-flex; align-items:center; gap:6px; border:1px solid #E2E3E9; background:#fff; color:#3A3F4C; cursor:pointer; font-size:12.5px; font-weight:700; padding:7px 12px; border-radius:9px;")} hover="background:#F4F4F7"><Svg size={14} sw={2.2}><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" /></Svg>Editar pedido</Hoverable>}
+                            {canSeeAll && podeExcluirPedido(p) && <Hoverable as="button" onClick={() => setExcluindo(p.id)} s={css("display:inline-flex; align-items:center; gap:6px; border:1px solid #F3D3D5; background:#fff; color:#CC3338; cursor:pointer; font-size:12.5px; font-weight:700; padding:7px 12px; border-radius:9px;")} hover="background:#FDECEC"><Svg size={14} sw={2.2}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></Svg>Excluir pedido</Hoverable>}
+                          </div>
+                        )}
+                        {editaCrm && !podeEditarPedido(p) && podeExcluirPedido(p) && (
+                          <div style={css("font-size:11.5px; color:#9398A6; margin-top:6px;")}>Depois do pagamento confirmado o pedido não é mais editado (já gerou as tarefas). {canSeeAll ? "Se estiver errado, exclua e registre de novo." : "Se estiver errado, peça a um Administrador para excluir."}</div>
+                        )}
                       </div>
                     )}
                   </div>
                 );
               })}
             </div>
+            {excluidos.length > 0 && <div style={css("margin-top:12px;")}><PedidosExcluidos logs={excluidos} /></div>}
             {!config.pixChave && meus.some((p) => p.status === "Verificar pagamento") && (
               <div style={css("margin-top:10px; font-size:12px; color:#7A8090;")}>Confirmou o PIX? Mude o pedido para <b>Confirmado com o cliente</b>: o WhatsApp abre com a mensagem de confirmação pronta e o pedido entra na fila de produção. Depois o status anda sozinho: <b>Em produção</b> (Produção começou), <b>Pronto para retirada</b> (loja recebeu) e <b>Entregue</b> (loja entregou).</div>
             )}

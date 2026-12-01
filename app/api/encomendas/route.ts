@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { getSupabase, type SB } from "@/lib/supabase";
 import { nivelNaTela, requireSession, type Sessao } from "@/lib/auth-admin";
 import {
-  colunasCategoria, colunasCompromisso, colunasProduto, lerLojasCadastro, lerTudo, mudarStatusPedido, statusLeadValido, statusPedidoValido, subirFotoSeNova, validarConfigServidor,
+  colunasCategoria, colunasCompromisso, colunasProduto, editarPedido, excluirPedido, registrarLogPedido, lerLojasCadastro, lerTudo, mudarStatusPedido, statusLeadValido, statusPedidoValido, subirFotoSeNova, validarConfigServidor,
 } from "@/lib/encomendas-server";
 import { mudancaManualPermitida, retiradaDasLojas, type Categoria, type Compromisso, type ConfigEncomendas, type PedidoStatus, type ProdutoEncomenda } from "@/lib/encomendas-base";
 import type { ScreenPage } from "@/lib/types";
+import type { EdicaoPedido } from "@/lib/encomendas-base";
 
 /**
  * Encomendas no painel (tabelas enc_*).
@@ -15,6 +16,8 @@ import type { ScreenPage } from "@/lib/types";
  *      Autoatendimento: produto, excluirProduto, categoria, excluirCategoria, ordemCategorias, config
  *      CRM (ou Contatos, para o contato): pedidoStatus, leadStatus, responsavel
  *      Agenda: compromisso, excluirCompromisso
+ *      CRM: editarPedido (antes do pagamento confirmado), excluirPedido (Administrador/Gerente, com motivo)
+ *      — as duas e a mudança de status ficam no histórico (enc_pedido_log: quem, o quê, quando).
  *  O status do pedido cria as tarefas (pagamento confirmado) e mexe no estoque (Entregue) — lib/encomendas-server.
  */
 export const dynamic = "force-dynamic";
@@ -25,6 +28,7 @@ const DA_ACAO: Record<string, ScreenPage[]> = {
   excluirCategoria: ["encomendas-autoatendimento"], ordemCategorias: ["encomendas-autoatendimento"], config: ["encomendas-autoatendimento"],
   pedidoStatus: ["encomendas-crm"], leadStatus: ["encomendas-crm", "encomendas-contatos"], responsavel: ["encomendas-crm", "encomendas-contatos"],
   compromisso: ["encomendas-agenda"], excluirCompromisso: ["encomendas-agenda"],
+  editarPedido: ["encomendas-crm"], excluirPedido: ["encomendas-crm"],
 };
 
 const erro = (msg: string, status = 400) => NextResponse.json({ error: msg }, { status });
@@ -41,6 +45,7 @@ export async function GET(req: Request) {
   try {
     const tudo = await lerTudo(sb);
     if (!soLoja) return NextResponse.json(tudo);
+    tudo.logs = [];
     // Loja: só o necessário para a tela de encomendas da loja (sem a lista inteira de contatos nem a agenda).
     const comPedido = new Set(tudo.pedidos.map((p) => p.leadId));
     return NextResponse.json({ ...tudo, leads: tudo.leads.filter((l) => comPedido.has(l.id)).map((l) => ({ ...l, resumo: undefined })), compromissos: [] });
@@ -137,7 +142,20 @@ export async function POST(req: Request) {
       if (!de) return erro("Pedido não encontrado.", 404);
       if (de !== b.status && !mudancaManualPermitida(de, b.status)) return erro("Depois de confirmado, o status do pedido muda sozinho: pela Produção (Em produção) e pela loja (Pronto para retirada e Entregue).", 409);
       const falha = await mudarStatusPedido(sb, id, b.status, sess.userId);
-      return falha ? erro(falha, 500) : ok();
+      if (falha) return erro(falha, 500);
+      if (de !== b.status) await registrarLogPedido(sb, { pedidoId: id, acao: "status", detalhe: `mudou o status de "${de}" para "${b.status}"`, usuarioId: sess.userId });
+      return ok();
+    }
+    case "editarPedido": {
+      const falha = await editarPedido(sb, id, b.edicao as EdicaoPedido, sess.userId);
+      return falha ? erro(falha, 409) : ok();
+    }
+    case "excluirPedido": {
+      if (!sess.acessoTotal) return erro("Só Administrador ou Gerente podem excluir pedidos.", 403);
+      const motivo = typeof b.motivo === "string" ? b.motivo.trim().slice(0, 500) : "";
+      if (motivo.length < 3) return erro("Informe o motivo da exclusão.");
+      const falha = await excluirPedido(sb, id, motivo, sess.userId);
+      return falha ? erro(falha, 409) : ok();
     }
     case "leadStatus": {
       if (!statusLeadValido(b.status)) return erro("Status inválido.");

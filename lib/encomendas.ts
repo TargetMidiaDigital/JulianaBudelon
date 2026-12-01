@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { seedUnidades } from "./seed";
 import {
+  aplicarEdicaoPedido, podeExcluirPedido, type EdicaoPedido, type LogPedido,
   CATEGORIAS_NATAL, CATEGORIA_PADRAO, CONFIG_PADRAO, PRODUTOS_NATAL, PRODUTOS_PADRAO, isoDia, montarAcompanhamento, montarPedidoNovo, numeroPedido, ordemPedido, retiradaDasLojas, validarNovoPedido, vitrineDe,
   type LojaCadastro,
   type Acompanhamento,
@@ -61,7 +62,7 @@ function seed() {
     { id: "c1", titulo: "Degustação — casamento Fernanda", data: diaRel(3), hora: "14:00", horaFim: "15:00", contato: "Fernanda Souza", notas: "Levar Bem Casado e Marta Rocha" },
   ];
   return {
-    leads, pedidos, compromissos,
+    leads, pedidos, compromissos, logs: [] as LogPedido[],
     // Catálogo de Natal 2026 primeiro; as tortas "Camadas de Felicidade" no fim.
     categorias: [...CATEGORIAS_NATAL, CATEGORIA_PADRAO] as Categoria[],
     produtos: [...PRODUTOS_NATAL, ...PRODUTOS_PADRAO],
@@ -78,7 +79,7 @@ type Meta = { modo: ModoEncomendas; carregado: boolean; erro: string | null };
 type Snap = { s: Estado; meta: Meta };
 
 const KEY = "jb-encomendas-demo-v1";
-const VAZIO: Estado = { leads: [], pedidos: [], compromissos: [], categorias: [], produtos: [], config: CONFIG_PADRAO };
+const VAZIO: Estado = { leads: [], pedidos: [], compromissos: [], logs: [], categorias: [], produtos: [], config: CONFIG_PADRAO };
 const ouvintes = new Set<() => void>();
 let estado: Estado | null = null;
 let meta: Meta = { modo: "demo", carregado: false, erro: null };
@@ -124,7 +125,7 @@ function lerDemo(): Estado {
     const raw = window.localStorage.getItem(KEY);
     // Dados salvos por uma versão anterior (sem catálogo/configuração) ganham os padrões.
     const salvo = raw ? (JSON.parse(raw) as Partial<Estado>) : null;
-    let e: Estado = salvo ? { ...base, ...salvo, config: { ...base.config, ...(salvo.config ?? {}) } } : base;
+    let e: Estado = salvo ? { ...base, ...salvo, logs: salvo.logs ?? [], config: { ...base.config, ...(salvo.config ?? {}) } } : base;
     // Configuração ainda com as 2 unidades do primeiro exemplo (com entrega): troca pelas 6 lojas,
     // só retirada, e os pedidos de exemplo pela versão nova (pedidos criados no teste ficam).
     if (e.config.unidades.map((u) => u.id).join(",") === "u-centro,u-kobrasol") {
@@ -239,6 +240,13 @@ async function acao<T = unknown>(nome: string, dados: Record<string, unknown>, r
   }
 }
 
+/** Ação que só vale depois que o servidor aceita (editar/excluir pedido): devolve o erro ou null e recarrega. */
+async function enviar(nome: string, dados: Record<string, unknown>): Promise<string | null> {
+  try { await api("/api/encomendas", "POST", { acao: nome, ...dados }); return null; }
+  catch (e) { return e instanceof Error ? e.message : "Não foi possível salvar."; }
+  finally { void buscar(); }
+}
+
 /** Atualiza o estado na tela (e no localStorage, no demo). */
 function salvar(novo: Estado): string | null {
   estado = novo;
@@ -313,6 +321,33 @@ export function useEncomendas() {
       fazer(() => ({ categorias: cs }), "ordemCategorias", { ids: cs.map((x) => x.id) });
     },
     salvarConfig: (config: ConfigEncomendas) => fazer(() => ({ config }), "config", { config }),
+    /**
+     * Edita o pedido (só antes de confirmar o pagamento). `usuario` é o nome para o histórico no demo;
+     * com banco, o servidor grava quem está logado. Devolve o erro ou null.
+     */
+    editarPedido: async (id: string, edicao: EdicaoPedido, usuario: string): Promise<string | null> => {
+      const e = carregar();
+      const p = e.pedidos.find((x) => x.id === id);
+      if (!p) return "Pedido não encontrado.";
+      const r = aplicarEdicaoPedido(p, edicao, e.config.unidades, Math.max(e.config.maxPorPedido, 99));
+      if ("erro" in r) return r.erro;
+      if (!r.mudancas.length) return null;
+      if (meta.modo === "banco") return enviar("editarPedido", { id, edicao });
+      const log: LogPedido = { id: crypto.randomUUID(), pedidoId: id, contatoId: p.leadId, acao: "editou", detalhe: r.mudancas.join("; "), usuario, em: new Date().toISOString() };
+      return muda((x) => ({ pedidos: x.pedidos.map((q) => (q.id === id ? r.pedido : q)), logs: [log, ...x.logs] }));
+    },
+    /** Exclui o pedido (com motivo). O retrato do pedido fica no histórico. Devolve o erro ou null. */
+    excluirPedido: async (id: string, motivo: string, usuario: string): Promise<string | null> => {
+      const e = carregar();
+      const p = e.pedidos.find((x) => x.id === id);
+      if (!p) return "Pedido não encontrado.";
+      if (!podeExcluirPedido(p)) return "Pedido entregue não pode ser excluído.";
+      if (motivo.trim().length < 3) return "Informe o motivo da exclusão.";
+      if (meta.modo === "banco") return enviar("excluirPedido", { id, motivo: motivo.trim() });
+      const cliente = e.leads.find((l) => l.id === p.leadId)?.nome ?? "";
+      const log: LogPedido = { id: crypto.randomUUID(), pedidoId: id, contatoId: p.leadId, acao: "excluiu", detalhe: `Motivo: ${motivo.trim()}`, usuario, em: new Date().toISOString(), dados: { ...p, clienteNome: cliente } };
+      return muda((x) => ({ pedidos: x.pedidos.filter((q) => q.id !== id), logs: [log, ...x.logs] }));
+    },
     /** Só no demo: volta aos dados de exemplo. */
     restaurarExemplo: () => (meta.modo === "demo" ? salvar(seed()) : null),
   };

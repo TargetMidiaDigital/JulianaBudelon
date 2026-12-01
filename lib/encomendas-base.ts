@@ -850,3 +850,84 @@ export function etapasCliente(a: Pick<Acompanhamento, "tipo" | "unidade">): { st
     { status: "Entregue", titulo: retirada ? "Retirado" : "Entregue", texto: "Pedido entregue. Bom apetite!" },
   ];
 }
+
+// ── Editar / excluir pedido no CRM (com histórico) ──────────────────────────
+
+/** Uma linha do histórico do pedido (tabela enc_pedido_log). Exclusão guarda o pedido em `dados`. */
+export type LogPedido = {
+  id: string;
+  pedidoId: string;
+  contatoId?: string;
+  acao: "editou" | "excluiu" | "status";
+  detalhe: string;
+  usuario: string; // nome de quem fez
+  em: string; // ISO
+  dados?: PedidoEncomenda & { clienteNome?: string };
+};
+
+/** O que a tela pode mudar num pedido: itens já existentes (quantidade/observação; tirar), data, hora, loja e taxa. */
+export type EdicaoPedido = {
+  data: string;
+  hora: string;
+  unidadeId?: string;
+  taxa?: number;
+  itens: { produtoId: string; quantidade: number; mensagem?: string }[];
+};
+
+/** Só antes de confirmar o pagamento: depois disso o pedido já gerou tarefas na Produção e na loja. */
+export const podeEditarPedido = (p: Pick<PedidoEncomenda, "status">) => p.status === "Verificar pagamento";
+/** Entregue = venda concluída (já deu baixa no estoque da loja): não se exclui. */
+export const podeExcluirPedido = (p: Pick<PedidoEncomenda, "status">) => p.status !== "Entregue";
+
+const dinheiro = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Aplica a edição (o mesmo no demo e no servidor). Os preços são os do pedido (retrato da hora da
+ * compra); não entra produto novo. Devolve o pedido novo e o texto do que mudou, para o histórico.
+ */
+export function aplicarEdicaoPedido(p: PedidoEncomenda, e: EdicaoPedido, unidades: UnidadeRetirada[], maxPorItem = 99):
+  { pedido: PedidoEncomenda; mudancas: string[] } | { erro: string } {
+  if (!podeEditarPedido(p)) return { erro: "Só dá para editar o pedido antes de confirmar o pagamento (depois ele já gerou as tarefas da Produção e da loja)." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(e?.data ?? "") || !/^\d{2}:\d{2}$/.test(e?.hora ?? "")) return { erro: "Informe a data e o horário." };
+  const antigos = itensDoPedido(p);
+  const lista = Array.isArray(e.itens) ? e.itens : [];
+  const itens: ItemPedido[] = [];
+  for (const it of lista) {
+    const velho = antigos.find((x) => x.produtoId === it?.produtoId);
+    if (!velho || itens.some((x) => x.produtoId === velho.produtoId)) return { erro: "Item inválido no pedido." };
+    const quantidade = Math.floor(Number(it.quantidade));
+    if (!(quantidade >= 1) || quantidade > maxPorItem) return { erro: `A quantidade de ${velho.produtoNome} precisa ser de 1 a ${maxPorItem}.` };
+    const mensagem = (typeof it.mensagem === "string" ? it.mensagem : "").trim().slice(0, 300) || undefined;
+    itens.push({ ...velho, quantidade, mensagem });
+  }
+  if (!itens.length) return { erro: "O pedido precisa de pelo menos um produto. Para cancelar tudo, exclua o pedido." };
+  let unidade: UnidadeRetirada | undefined;
+  if (p.tipo === "Retirada") {
+    // A loja atual fica mesmo se hoje estiver fora da retirada; trocar só para uma loja ativa.
+    if (e.unidadeId !== p.unidadeId) {
+      unidade = unidades.find((u) => u.id === e.unidadeId && u.ativo && u.nome.trim());
+      if (!unidade) return { erro: "Escolha uma loja para a retirada." };
+    }
+  }
+  const taxa = p.tipo === "Entrega" ? dinheiro(Math.max(0, Number(e.taxa ?? p.taxa) || 0)) : 0;
+  const subtotal = dinheiro(itens.reduce((s, i) => s + i.preco * i.quantidade, 0));
+  const novo: PedidoEncomenda = {
+    ...p, itens, produtoId: itens[0].produtoId, produtoNome: itens[0].produtoNome, quantidade: itens.reduce((s, i) => s + i.quantidade, 0), mensagem: undefined,
+    data: e.data, hora: e.hora, subtotal, taxa, total: dinheiro(subtotal + taxa),
+    ...(p.tipo === "Retirada" && unidade ? { unidadeId: unidade.id, unidadeNome: unidade.nome } : {}),
+  };
+
+  const m: string[] = [];
+  if (novo.data !== p.data) m.push(`data de ${dataBR(p.data)} para ${dataBR(novo.data)}`);
+  if (novo.hora !== p.hora) m.push(`horário de ${p.hora} para ${novo.hora}`);
+  if (p.tipo === "Retirada" && novo.unidadeId !== p.unidadeId) m.push(`loja de ${p.unidadeNome ?? "—"} para ${novo.unidadeNome ?? "—"}`);
+  for (const v of antigos) {
+    const n = itens.find((x) => x.produtoId === v.produtoId);
+    if (!n) { m.push(`tirou ${v.quantidade}× ${v.produtoNome}`); continue; }
+    if (n.quantidade !== v.quantidade) m.push(`${v.produtoNome} de ${v.quantidade} para ${n.quantidade} un.`);
+    if ((n.mensagem ?? "") !== (v.mensagem ?? "")) m.push(`observação de ${v.produtoNome}: "${v.mensagem ?? ""}" → "${n.mensagem ?? ""}"`);
+  }
+  if (taxa !== p.taxa) m.push(`taxa de entrega de ${brl(p.taxa)} para ${brl(taxa)}`);
+  if (novo.total !== p.total) m.push(`total de ${brl(p.total)} para ${brl(novo.total)}`);
+  return { pedido: novo, mudancas: m };
+}
