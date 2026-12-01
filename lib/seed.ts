@@ -34,7 +34,7 @@ export const spacesTree: Sector[] = [
     children: [
       { label: "Autoatendimento", page: "encomendas-autoatendimento" },
       { label: "CRM", page: "encomendas-crm" },
-      { label: "Contatos", page: "encomendas-contatos" },
+      { label: "Vendas", page: "encomendas-contatos" },
       { label: "Agenda", page: "encomendas-agenda" },
     ],
   },

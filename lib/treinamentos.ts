@@ -380,7 +380,7 @@ const BASE: Guia[] = [
     blocos: [
       { tipo: "lista", titulo: "Como o pedido chega", itens: [
         { rotulo: "Pedido novo", texto: "Cai na aba “Verificar pagamento” com cliente, WhatsApp, produtos, data, horário, loja e total." },
-        { rotulo: "Contato", texto: "O cliente entra em Contatos (ou é atualizado, se o WhatsApp já existir) com o status “Venda”." },
+        { rotulo: "Contato", texto: "O cliente entra no CRM e em Vendas (ou é atualizado, se o WhatsApp já existir) com o status “Venda”." },
         { rotulo: "Agenda", texto: "A retirada aparece na Agenda no dia e horário escolhidos, com a cor do status." },
       ] },
       { tipo: "passos", titulo: "Confirmar o pagamento", itens: [

@@ -42,7 +42,11 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
   const meus = pedidos.filter((p) => p.leadId === leadId).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
   const [aberto, setAberto] = useState<string | null>(pedidoAberto ?? (meus.length === 1 ? meus[0].id : null));
   if (!lead) return null;
-  const faturamento = meus.reduce((s, p) => s + p.total, 0);
+  // Números de venda do cliente: faturamento = pedidos com pagamento confirmado.
+  const pagos = meus.filter((p) => p.status !== "Verificar pagamento");
+  const faturamento = pagos.reduce((s, p) => s + p.total, 0);
+  const produtosComprados = pagos.reduce((s, p) => s + itensDoPedido(p).reduce((n, i) => n + i.quantidade, 0), 0);
+  const proxima = meus.filter((p) => p.status !== "Entregue").sort((a, b) => `${a.data} ${a.hora}`.localeCompare(`${b.data} ${b.hora}`))[0];
   // Mensagem de confirmação: do pedido aberto; senão do mais recente ainda não entregue.
   const alvo = meus.find((p) => p.id === aberto) ?? meus.find((p) => p.status !== "Entregue") ?? meus[0];
   const msgWpp = alvo
@@ -69,8 +73,10 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
 
         <div style={css("flex:1; min-height:0; overflow-y:auto; padding:18px 22px 28px; display:flex; flex-direction:column; gap:14px;")}>
           <div style={css("display:grid; grid-template-columns:1fr 1fr; gap:12px;")}>
-            <Stat titulo="Quantidade de pedidos" valor={String(meus.length)} />
-            <Stat titulo="Faturamento" valor={brl(faturamento)} />
+            <Stat titulo="Quantidade de pedidos" valor={String(meus.length)} sub={meus.length !== pagos.length ? `${meus.length - pagos.length} aguardando pagamento` : undefined} />
+            <Stat titulo="Faturamento" valor={brl(faturamento)} sub={pagos.length ? `ticket médio ${brl(faturamento / pagos.length)}` : "nenhum pagamento confirmado"} />
+            <Stat titulo="Produtos comprados" valor={String(produtosComprados)} sub="em pedidos pagos" />
+            <Stat titulo="Próxima entrega" valor={proxima ? `${dataBR(proxima.data)} às ${proxima.hora}` : "—"} sub={proxima ? `${proxima.tipo}${proxima.tipo === "Retirada" && proxima.unidadeNome ? ` · ${proxima.unidadeNome}` : ""} · ${proxima.status}` : "nada pendente"} />
           </div>
 
           {lead.resumo && (
@@ -181,11 +187,12 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
   );
 }
 
-function Stat({ titulo, valor }: { titulo: string; valor: string }) {
+function Stat({ titulo, valor, sub }: { titulo: string; valor: string; sub?: string }) {
   return (
     <div style={css("background:#fff; border:1px solid #ECEDF1; border-radius:12px; padding:12px 14px;")}>
       <div style={css("font-size:12px; font-weight:700; color:#9398A6;")}>{titulo}</div>
       <div style={css("font-size:20px; font-weight:800; margin-top:3px; font-variant-numeric:tabular-nums;")}>{valor}</div>
+      {sub && <div style={css("font-size:11.5px; color:#9398A6; margin-top:2px;")}>{sub}</div>}
     </div>
   );
 }

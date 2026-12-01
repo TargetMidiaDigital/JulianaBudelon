@@ -23,7 +23,7 @@ const TITLES: Record<ScreenPage, string> = {
   "marketing-linkbio": "Link na Bio",
   "encomendas-autoatendimento": "Autoatendimento",
   "encomendas-crm": "CRM",
-  "encomendas-contatos": "Contatos",
+  "encomendas-contatos": "Vendas",
   "encomendas-agenda": "Agenda",
   treinamentos: "Guias de processo",
   config: "Configurações",
