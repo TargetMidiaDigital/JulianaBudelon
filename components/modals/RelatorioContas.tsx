@@ -4,6 +4,7 @@ import { useState } from "react";
 import { css } from "@/lib/css";
 import { brDe, brl, ehPaga, statusDaConta, tipoDespesaLabel, valorEfetivo, type Conta } from "@/lib/contas-pagar";
 import { useFecharComEsc } from "../ui/useFecharComEsc";
+import { abrirImpressao } from "@/lib/impressao";
 import { Svg } from "../ui/Svg";
 import Hoverable from "../ui/Hoverable";
 import { useApp } from "../store";
@@ -79,9 +80,7 @@ export default function RelatorioContas({ contas, periodo, filtros, hoje, onClos
       ${contas.length ? corpo : "<p>Nenhuma conta no filtro.</p>"}
       <div class="rod"><span>${esc(workspace.nome)} · contas a pagar</span><span>Em vermelho: vencidas e não pagas</span></div>
       <script>window.onload=()=>{window.print();}</script></body></html>`;
-    const w = window.open("", "_blank");
-    if (!w) { window.alert("Libere pop-ups para imprimir o relatório."); return; }
-    w.document.open(); w.document.write(html); w.document.close();
+    abrirImpressao(html);
   };
 
   const grid = "display:grid; grid-template-columns:78px minmax(0,1.6fr) minmax(0,1fr) 70px 98px 96px 96px; gap:8px; align-items:center;";

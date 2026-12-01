@@ -6,6 +6,7 @@ import { pedidoStatusInfo } from "@/lib/pedido";
 import { divergencias, relatorioDaOrdem, textoDivergencias, type LinhaRelatorio } from "@/lib/relatorio";
 import type { Pedido } from "@/lib/types";
 import { useFecharComEsc } from "../ui/useFecharComEsc";
+import { abrirImpressao } from "@/lib/impressao";
 import { Svg } from "../ui/Svg";
 import Hoverable from "../ui/Hoverable";
 import { gestorOf, useApp } from "../store";
@@ -46,9 +47,7 @@ export default function RelatorioOrdem({ pedido, onClose }: { pedido: Pedido; on
       <div class="meta">Status: ${esc(pedidoStatusInfo(pedido.status).label)} · Entrega: ${esc(pedido.entrega ?? "—")} · Criada por ${esc(autor.nome)} · Gerado em ${geradoEm}</div>
       <div class="res">${comDivergencia.length ? `<b>${comDivergencia.length} produto(s) com divergência</b> entre o pedido e o realizado.` : "Nenhuma divergência registrada."}${pendentes ? ` · ${pendentes} linha(s) com etapa ainda sem registro.` : ""} — “n/a”: a parte da Fábrica não passa por expedição/recebimento.</div>
       ${corpo}<script>window.onload=()=>{window.print();}</script></body></html>`;
-    const w = window.open("", "_blank");
-    if (!w) { window.alert("Libere pop-ups para imprimir o relatório."); return; }
-    w.document.open(); w.document.write(html); w.document.close();
+    abrirImpressao(html);
   };
 
   const grid = "display:grid; grid-template-columns:minmax(0,1.6fr) repeat(4, 86px) minmax(0,1fr); gap:8px; align-items:center;";

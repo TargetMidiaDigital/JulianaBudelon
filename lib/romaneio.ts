@@ -1,4 +1,5 @@
 import type { Pedido, Produto, Task, TeamMember } from "./types";
+import { abrirImpressao } from "./impressao";
 import { CATEGORIAS_ESTOQUE, LOCAIS_ESTOQUE } from "./estoque";
 import { linhasDaTarefa } from "./conferencia";
 
@@ -78,10 +79,7 @@ export function htmlRomaneio(opts: { tarefa: Task; pedido?: Pedido; produtos: Pr
   </body></html>`;
 }
 
-/** Abre o romaneio numa janela nova e chama a impressão (imprimir ou salvar PDF). */
+/** Abre o romaneio / relatório para imprimir ou salvar PDF (no celular, dentro do sistema, com Voltar). */
 export function imprimirRomaneio(html: string): boolean {
-  const w = window.open("", "_blank");
-  if (!w) return false;
-  w.document.open(); w.document.write(html); w.document.close();
-  return true;
+  return abrirImpressao(html);
 }
