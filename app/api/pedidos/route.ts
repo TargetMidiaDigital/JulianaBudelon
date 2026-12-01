@@ -3,6 +3,7 @@ import { getSupabase } from "@/lib/supabase";
 import { requireEditor } from "@/lib/auth-admin";
 import { PEDIDO_STATUS_ORDER, entregaParaIso, parseItens } from "@/lib/pedido";
 import type { Pedido } from "@/lib/types";
+import { parseDoEstoque } from "@/lib/necessidade";
 
 /**
  * Ordens de serviço (Operacional → Ordem de Serviço, tabela `pedido`).
@@ -21,6 +22,7 @@ function mapCols(p: Partial<Pedido>): Record<string, unknown> {
   if ("status" in p) c.status = p.status;
   if ("entrega" in p) c.entrega = entregaParaIso(p.entrega);
   if ("itens" in p) c.itens = parseItens(p.itens); // jsonb: objeto de verdade
+  if ("doEstoque" in p) c.do_estoque = parseDoEstoque(p.doEstoque) ?? null;
   if ("historico" in p) c.historico = Array.isArray(p.historico) ? p.historico.slice(-500) : [];
   return c;
 }
@@ -33,7 +35,14 @@ export async function POST(req: Request) {
   const { pedido } = (await req.json().catch(() => ({}))) as { pedido?: Pedido };
   if (!pedido?.id || !pedido.titulo?.trim()) return NextResponse.json({ error: "id e título são obrigatórios." }, { status: 400 });
   const row = { id: pedido.id, ...mapCols(pedido), status: statusValido(pedido.status) ? pedido.status : "aberta", criado_por: sess.userId, criada: pedido.criada ?? new Date().toISOString() };
-  const { error } = await sb.from("pedido").insert(row);
+  let { error } = await sb.from("pedido").insert(row);
+  // Banco sem a coluna do_estoque (migração 0038 ainda não rodada): grava sem ela — a reposição
+  // não pode deixar de ser criada; as tarefas já saem com o desconto do estoque.
+  if (error && /do_estoque/.test(error.message)) {
+    const { do_estoque: _sem, ...semColuna } = row as Record<string, unknown>;
+    void _sem;
+    ({ error } = await sb.from("pedido").insert(semColuna));
+  }
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ persisted: true });
 }

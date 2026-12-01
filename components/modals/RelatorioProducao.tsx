@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { css } from "@/lib/css";
 import { LOCAIS_ESTOQUE } from "@/lib/estoque";
-import { divergenciasProducao, relatorioProducao, textoDivergenciasProducao, type LinhaProducao, type SomaEtapa } from "@/lib/relatorio";
+import { aProduzir, divergenciasProducao, relatorioProducao, textoDivergenciasProducao, type LinhaProducao, type SomaEtapa } from "@/lib/relatorio";
 import { abrirImpressao } from "@/lib/impressao";
 import { useFecharComEsc } from "../ui/useFecharComEsc";
 import { useIsMobile } from "@/lib/useIsMobile";
@@ -69,7 +69,7 @@ export default function RelatorioProducao({ onClose }: { onClose: () => void }) 
     const geradoEm = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "");
     const logo = workspace.logo ? (workspace.logo.startsWith("http") || workspace.logo.startsWith("data:") ? workspace.logo : `${window.location.origin}${workspace.logo}`) : `${window.location.origin}/logo.png`;
     const td = (s: SomaEtapa, ref: number) => `<td class="n" style="color:${corEtapa(s, ref)}">${txt(s)}</td>`;
-    const linha = (l: LinhaProducao) => `<tr><td>${esc(l.produto)}</td><td class="n">${l.pedido}</td>${td(l.produzido, l.pedido)}${td(l.separado, l.pedido)}${td(l.recebido, l.separado && !l.separado.pend ? l.separado.v : l.pedido)}<td class="d">${esc(textoDivergenciasProducao(l))}</td></tr>`;
+    const linha = (l: LinhaProducao) => `<tr><td>${esc(l.produto)}</td><td class="n">${l.pedido}</td>${td(l.produzido, aProduzir(l))}${td(l.separado, l.pedido)}${td(l.recebido, l.separado && !l.separado.pend ? l.separado.v : l.pedido)}<td class="d">${esc(textoDivergenciasProducao(l))}</td></tr>`;
     const corpo = grupos.map((g) => `<h3>${esc(g.label)}</h3><table><thead><tr><th>Produto</th><th class="n">Pedido</th><th class="n">Produzido</th><th class="n">Separado</th><th class="n">Recebido</th><th>Divergências</th></tr></thead><tbody>${g.linhas.map(linha).join("")}<tr class="t"><td>Total</td><td class="n">${g.linhas.reduce((s, l) => s + l.pedido, 0)}</td>${ETAPAS.map(([k]) => `<td class="n">${txt(somaEtapa(g.linhas, k))}</td>`).join("")}<td></td></tr></tbody></table>`).join("");
     const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório da produção — ${esc(periodo)}</title><style>
       *{box-sizing:border-box} body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#1B1B28;margin:0 auto;padding:14mm 12mm;max-width:210mm;font-size:11px;background:#fff}
@@ -169,8 +169,8 @@ export default function RelatorioProducao({ onClose }: { onClose: () => void }) 
                       <span style={css("font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;")} title={`${l.reposicoes} reposiç${l.reposicoes === 1 ? "ão" : "ões"}`}>{l.produto}</span>
                       <span style={css("text-align:right; font-size:13px; font-weight:700; color:#5B6472; font-variant-numeric:tabular-nums;")}>{l.pedido}</span>
                       {ETAPAS.map(([k]) => {
-                        const ref = k === "recebido" && l.separado && !l.separado.pend ? l.separado.v : l.pedido;
-                        return <span key={k} style={css(`text-align:right; font-size:13px; font-weight:800; font-variant-numeric:tabular-nums; color:${corEtapa(l[k], ref)};`)}>{txt(l[k])}</span>;
+                        const ref = k === "recebido" && l.separado && !l.separado.pend ? l.separado.v : k === "produzido" ? aProduzir(l) : l.pedido;
+                        return <span key={k} title={k === "produzido" && l.doEstoque ? `${l.doEstoque} un. saíram do estoque da Fábrica` : undefined} style={css(`text-align:right; font-size:13px; font-weight:800; font-variant-numeric:tabular-nums; color:${corEtapa(l[k], ref)};`)}>{k === "produzido" && l.doEstoque ? (l.produzido === null ? "estoque" : `${txt(l[k])} +${l.doEstoque}e`) : txt(l[k])}</span>;
                       })}
                       <span style={css(`font-size:12px; font-weight:700; color:${onde ? "#CC3338" : "#B6BAC4"};`)}>{onde ?? "—"}</span>
                     </div>

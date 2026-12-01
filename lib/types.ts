@@ -216,6 +216,8 @@ export type Pedido = {
   entrega?: string; // dd/mm/yyyy — data desejada de entrega/produção
   /** { produtoId: { localId: quantidade } } — só produtos/locais com quantidade > 0. */
   itens: Record<string, Record<string, number>>;
+  /** { produtoId: { localId: qtd } } — parte das lojas atendida pelo estoque da Fábrica (não vira produção). */
+  doEstoque?: Record<string, Record<string, number>>;
   historico?: Comentario[]; // log de alterações (quem, o quê, quando)
 };
 

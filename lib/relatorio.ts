@@ -3,6 +3,7 @@ import { CATEGORIAS_ESTOQUE, LOCAIS_ESTOQUE } from "./estoque";
 import { itemQtd } from "./pedido";
 import { linhasDaTarefa } from "./conferencia";
 import { ehExpedicao, ehProducao, ehUnidade } from "./tarefas";
+import { qtdDoEstoque } from "./necessidade";
 
 /**
  * Relatório da ordem de serviço: para cada produto × unidade, o que foi PEDIDO e o que cada
@@ -13,7 +14,11 @@ import { ehExpedicao, ehProducao, ehUnidade } from "./tarefas";
 export type LinhaRelatorio = {
   produtoId: string; produto: string; categoria: string; local: string; unidade: string;
   pedido: number; produzido?: number | null; separado?: number | null; recebido?: number | null;
+  /** Parte atendida pelo estoque da Fábrica (não foi para a produção). */
+  doEstoque?: number;
 };
+/** O que a Produção tinha que fazer na linha (pedido menos o que saiu do estoque). */
+export const aProduzir = (l: { pedido: number; doEstoque?: number }) => Math.max(0, l.pedido - (l.doEstoque ?? 0));
 
 const realizado = (tarefas: Task[], produtoId: string): number | undefined => {
   let achou = false, soma = 0;
@@ -34,9 +39,11 @@ export function relatorioDaOrdem(pedido: Pedido, tasks: Task[], produtos: Produt
       const q = itemQtd(pedido.itens, pid, l.id);
       if (q <= 0) continue;
       const fab = l.id === "fabrica";
+      const doEstoque = Math.min(q, qtdDoEstoque(pedido, pid, l.id));
       out.push({
-        produtoId: pid, produto: p?.nome ?? "Produto removido", categoria: p?.categoria ?? "", local: l.id, unidade: l.label, pedido: q,
-        produzido: realizado(da.filter((t) => ehProducao(t) && t.local === l.id), pid),
+        produtoId: pid, produto: p?.nome ?? "Produto removido", categoria: p?.categoria ?? "", local: l.id, unidade: l.label, pedido: q, doEstoque: doEstoque || undefined,
+        // Tudo saiu do estoque: a Produção não tinha nada a fazer nessa linha.
+        produzido: doEstoque >= q ? null : realizado(da.filter((t) => ehProducao(t) && t.local === l.id), pid),
         separado: fab ? null : realizado(da.filter((t) => ehExpedicao(t) && t.local === l.id), pid),
         recebido: fab ? null : realizado(da.filter((t) => ehUnidade(t) && t.local === l.id), pid),
       });
@@ -55,7 +62,7 @@ export function relatorioDaOrdem(pedido: Pedido, tasks: Task[], produtos: Produt
  */
 export function divergencias(l: LinhaRelatorio): { etapa: string; delta: number }[] {
   const out: { etapa: string; delta: number }[] = [];
-  if (l.produzido != null && l.produzido !== l.pedido) out.push({ etapa: "Produção", delta: l.produzido - l.pedido });
+  if (l.produzido != null && l.produzido !== aProduzir(l)) out.push({ etapa: "Produção", delta: l.produzido - aProduzir(l) });
   if (l.separado != null && l.separado !== l.pedido) out.push({ etapa: "Expedição", delta: l.separado - l.pedido });
   const enviado = l.separado ?? l.pedido;
   if (l.recebido != null && l.recebido !== enviado) out.push({ etapa: "Recebimento", delta: l.recebido - enviado });
@@ -71,7 +78,7 @@ export const textoDivergencias = (l: LinhaRelatorio): string =>
 export type SomaEtapa = { v: number; pend: number; n: number } | null; // null = não se aplica (Fábrica); n = linhas somadas
 export type LinhaProducao = {
   produtoId: string; produto: string; categoria: string; local: string; unidade: string;
-  pedido: number; produzido: SomaEtapa; separado: SomaEtapa; recebido: SomaEtapa; reposicoes: number;
+  pedido: number; doEstoque: number; produzido: SomaEtapa; separado: SomaEtapa; recebido: SomaEtapa; reposicoes: number;
 };
 
 /** "dd/mm/aaaa" → "aaaa-mm-dd" (vazio se inválida). */
@@ -90,8 +97,8 @@ export function relatorioProducao(x: { pedidos: Pedido[]; tasks: Task[]; produto
       if (x.locais.length && !x.locais.includes(l.local)) continue;
       if (x.produtoId && l.produtoId !== x.produtoId) continue;
       const k = `${l.local}|${l.produtoId}`;
-      const a = mapa.get(k) ?? { produtoId: l.produtoId, produto: l.produto, categoria: l.categoria, local: l.local, unidade: l.unidade, pedido: 0, produzido: null, separado: null, recebido: null, reposicoes: 0 };
-      mapa.set(k, { ...a, pedido: a.pedido + l.pedido, produzido: somar(a.produzido, l.produzido), separado: somar(a.separado, l.separado), recebido: somar(a.recebido, l.recebido), reposicoes: a.reposicoes + 1 });
+      const a = mapa.get(k) ?? { produtoId: l.produtoId, produto: l.produto, categoria: l.categoria, local: l.local, unidade: l.unidade, pedido: 0, doEstoque: 0, produzido: null, separado: null, recebido: null, reposicoes: 0 };
+      mapa.set(k, { ...a, pedido: a.pedido + l.pedido, doEstoque: a.doEstoque + (l.doEstoque ?? 0), produzido: somar(a.produzido, l.produzido), separado: somar(a.separado, l.separado), recebido: somar(a.recebido, l.recebido), reposicoes: a.reposicoes + 1 });
     }
   }
   const ordemCat = (c: string) => { const i = CATEGORIAS_ESTOQUE.findIndex((y) => y.v === c); return i < 0 ? 999 : i; };
@@ -104,7 +111,7 @@ export function relatorioProducao(x: { pedidos: Pedido[]; tasks: Task[]; produto
 export function divergenciasProducao(l: LinhaProducao): { etapa: string; delta: number }[] {
   const ok = (s: SomaEtapa) => s != null && s.pend === 0;
   const out: { etapa: string; delta: number }[] = [];
-  if (ok(l.produzido) && l.produzido!.v !== l.pedido) out.push({ etapa: "Produção", delta: l.produzido!.v - l.pedido });
+  if (ok(l.produzido) && l.produzido!.v !== aProduzir(l)) out.push({ etapa: "Produção", delta: l.produzido!.v - aProduzir(l) });
   if (ok(l.separado) && l.separado!.v !== l.pedido) out.push({ etapa: "Expedição", delta: l.separado!.v - l.pedido });
   const enviado = ok(l.separado) ? l.separado!.v : l.pedido;
   if (ok(l.recebido) && l.recebido!.v !== enviado) out.push({ etapa: "Recebimento", delta: l.recebido!.v - enviado });

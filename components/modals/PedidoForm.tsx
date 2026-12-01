@@ -10,10 +10,13 @@ import Hoverable from "../ui/Hoverable";
 import DatePicker from "../ui/DatePicker";
 import MatrizPedido from "../ui/MatrizPedido";
 import { useApp } from "../store";
+import { planoDeProducao } from "@/lib/necessidade";
+import { LOCAIS_ESTOQUE } from "@/lib/estoque";
+import { itemQtd } from "@/lib/pedido";
 
 /** Drawer "Nova ordem de serviço": título, entrega e a matriz produto × unidade. */
 export default function PedidoForm({ open, onClose, onCriada }: { open: boolean; onClose: () => void; onCriada?: (id: string) => void }) {
-  const { produtos, addPedido } = useApp();
+  const { produtos, pedidos, tasks, addPedido } = useApp();
   const [titulo, setTitulo] = useState("");
   const [entrega, setEntrega] = useState("");
   const [itens, setItens] = useState<Itens>({});
@@ -27,7 +30,11 @@ export default function PedidoForm({ open, onClose, onCriada }: { open: boolean;
   const nProd = produtosNoPedido(itens), nUn = totalPedido(itens);
   const tot = totalPorLocal(itens);
   const nUnid = Object.entries(tot).filter(([l, n]) => l !== "fabrica" && n > 0).length; // lojas que recebem (a Fábrica não gera expedição/recebimento)
-  const nTarefasProd = Object.values(itens).reduce((s, q) => s + Object.values(q).filter((n) => n > 0).length, 0); // produto × unidade
+  // Necessidade real: o estoque disponível na Fábrica atende as lojas; só o que falta vira produção.
+  const plano = planoDeProducao(itens, { produtos, pedidos, tasks });
+  const nTarefasProd = Object.keys(itens).reduce((s, pid) => s + LOCAIS_ESTOQUE.filter((l) => itemQtd(itens, pid, l.id) - (plano.doEstoque[pid]?.[l.id] ?? 0) > 0).length, 0); // produto × loja que ainda precisa produzir
+  const doEstoqueTotal = plano.produtos.reduce((s, x) => s + x.doEstoque, 0);
+  const semProducao = plano.produtos.filter((x) => x.produzir === 0);
   const valido = nUn > 0 && !!entrega;
   const submit = () => {
     if (!valido) return;
@@ -73,9 +80,39 @@ export default function PedidoForm({ open, onClose, onCriada }: { open: boolean;
             </div>
             <MatrizPedido produtos={produtos} itens={itens} onChange={setItens} editavel busca={busca} />
           </div>
+          {plano.produtos.length > 0 && (
+            <div style={css("border:1px solid #ECEDF1; border-radius:12px; overflow:hidden; flex:none;")}>
+              <div style={css(`display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:11px 14px; background:${doEstoqueTotal ? "#E7F6EE" : "#FAFAFB"}; border-bottom:1px solid #ECEDF1;`)}>
+                <span style={css("font-size:13.5px; font-weight:800;")}>Necessidade real de produção</span>
+                <span style={css(`font-size:12.5px; font-weight:700; color:${doEstoqueTotal ? "#1B7F4D" : "#7A8090"};`)}>
+                  {doEstoqueTotal ? `${doEstoqueTotal} un. saem do estoque da Fábrica${semProducao.length ? ` · ${semProducao.length} ${semProducao.length === 1 ? "produto não precisa" : "produtos não precisam"} de produção` : ""}` : "a Fábrica não tem estoque livre desses produtos: tudo vai para a produção"}
+                </span>
+              </div>
+              <div style={css("overflow-x:auto;")}>
+                <div style={css("min-width:640px;")}>
+                  <div style={css(`${GRID_NEC} padding:8px 14px; font-size:10.5px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; color:#9398A6; border-bottom:1px solid #F4F5F7;`)}>
+                    <span>Produto</span><span style={css("text-align:right;")}>Lojas</span><span style={css("text-align:right;")} title="Estoque da Fábrica menos o que outras reposições em aberto ainda vão levar">Disponível na Fábrica</span><span style={css("text-align:right;")}>Do estoque</span><span style={css("text-align:right;")}>Produzir</span><span />
+                  </div>
+                  {plano.produtos.map((x) => (
+                    <div key={x.produtoId} style={css(`${GRID_NEC} padding:8px 14px; border-top:1px solid #F4F5F7; font-size:13px; ${x.produzir === 0 ? "background:#F6FCF8;" : ""}`)}>
+                      <span style={css("font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;")}>{x.nome}{x.fabrica > 0 && <span style={css("font-weight:600; color:#9398A6;")}> · +{x.fabrica} p/ Fábrica</span>}</span>
+                      <span style={css("text-align:right; font-variant-numeric:tabular-nums;")}>{x.lojas}</span>
+                      <span title={x.reservado ? `${x.estoque} em estoque − ${x.reservado} reservadas para outras reposições` : `${x.estoque} em estoque`} style={css("text-align:right; font-variant-numeric:tabular-nums; color:#5B6472;")}>{x.disponivel}{x.reservado > 0 && <span style={css("color:#B0B4BF; font-size:11px;")}> ({x.estoque}−{x.reservado})</span>}</span>
+                      <span style={css(`text-align:right; font-weight:700; font-variant-numeric:tabular-nums; color:${x.doEstoque ? "#1B7F4D" : "#B6BAC4"};`)}>{x.doEstoque || "—"}</span>
+                      <span style={css(`text-align:right; font-weight:800; font-variant-numeric:tabular-nums; color:${x.produzir ? "#1B1B28" : "#B6BAC4"};`)}>{x.produzir || "—"}</span>
+                      <span>{x.produzir === 0
+                        ? <span style={css("font-size:11.5px; font-weight:700; color:#1B7F4D; background:#E7F6EE; padding:2px 8px; border-radius:999px; white-space:nowrap;")}>✓ estoque suficiente</span>
+                        : x.doEstoque > 0 ? <span style={css("font-size:11.5px; font-weight:700; color:#9C7414; background:#FFF7E0; padding:2px 8px; border-radius:999px; white-space:nowrap;")}>produz só o que falta</span> : null}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div style={css("padding:8px 14px; font-size:11.5px; color:#9398A6; border-top:1px solid #F4F5F7;")}>O que sai do estoque vai direto para Expedição e Lojas, sem tarefa de produção. A parte pedida para a própria Fábrica é sempre produzida.</div>
+            </div>
+          )}
         </div>
         <div style={css("flex:none; padding:16px 24px; border-top:1px solid #ECEDF1; display:flex; align-items:center; gap:10px;")}>
-          <span style={css("font-size:13px; font-weight:700; color:#5B6472;")}>{nProd} {nProd === 1 ? "produto" : "produtos"} · <strong style={css("color:#1B1B28;")}>{nUn} un.</strong>{nProd > 0 && <span style={css("color:#9398A6; font-weight:600;")}> · gera {nTarefasProd} {nTarefasProd === 1 ? "tarefa" : "tarefas"} de produção, {nUnid} de expedição e {nUnid} de recebimento{entrega ? `, vencendo em ${entrega}` : ""}</span>}</span>
+          <span style={css("font-size:13px; font-weight:700; color:#5B6472;")}>{nProd} {nProd === 1 ? "produto" : "produtos"} · <strong style={css("color:#1B1B28;")}>{nUn} un.</strong>{nProd > 0 && <span style={css("color:#9398A6; font-weight:600;")}> · gera {nTarefasProd} {nTarefasProd === 1 ? "tarefa" : "tarefas"} de produção{doEstoqueTotal ? ` (${doEstoqueTotal} un. do estoque)` : ""}, {nUnid} de expedição e {nUnid} de recebimento{entrega ? `, vencendo em ${entrega}` : ""}</span>}</span>
           {!entrega && nUn > 0 && <span style={css("font-size:12.5px; font-weight:700; color:#CC3338;")}>Defina a data de entrega.</span>}
           <span style={{ flex: 1 }} />
           <Hoverable as="button" onClick={close} s={css("border:1px solid #E2E3E9; cursor:pointer; background:#fff; color:#5B6472; font-weight:700; font-size:14px; padding:12px 20px; border-radius:11px;")} hover="background:#F4F4F7">Cancelar</Hoverable>
@@ -86,5 +123,6 @@ export default function PedidoForm({ open, onClose, onCriada }: { open: boolean;
   );
 }
 
+const GRID_NEC = "display:grid; grid-template-columns:minmax(160px,1.6fr) 70px 150px 90px 80px 150px; gap:10px; align-items:center;";
 const inp = "width:100%; box-sizing:border-box; height:40px; border:1px solid #E2E3E9; border-radius:10px; font-size:13.5px; padding:0 13px; outline:none;";
 const lbl = css("display:block; font-size:13px; font-weight:700; margin-bottom:6px;");

@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { CARGOS_PADRAO, DEFAULT_ESCOPO, cargosDoSetor, isCargoFull, matrizEfetiva, nivelPadrao, ordenarCargos, registrarCargos } from "@/lib/acesso";
+import { planoDeProducao, qtdDoEstoque } from "@/lib/necessidade";
 import { clienteDe } from "@/lib/selectors";
 import { CATEGORIAS_ESTOQUE, LOCAIS_ESTOQUE, definirLojasOperacao, qtdEm } from "@/lib/estoque";
 import { itemQtd, nomeProduto, pedidoStatusInfo, statusDerivadoDoPedido, totalPorLocal, totalProdutoNoPedido } from "@/lib/pedido";
@@ -761,7 +762,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     pedidos,
     addPedido: (p) => {
       const agora = new Date().toISOString();
-      const novo: Pedido = { ...p, id: `ped-${Date.now()}`, status: "aberta", criadoPor: currentUser.id, criada: agora, atualizada: agora, historico: [logComentario(currentUser, "criou a reposição")] };
+      // Necessidade real: o estoque disponível na Fábrica atende as lojas; só o que falta vira produção.
+      const plano = planoDeProducao(p.itens, { produtos, pedidos, tasks });
+      const doEstoque = Object.keys(plano.doEstoque).length ? plano.doEstoque : undefined;
+      const novo: Pedido = { ...p, ...(doEstoque ? { doEstoque } : {}), id: `ped-${Date.now()}`, status: "aberta", criadoPor: currentUser.id, criada: agora, atualizada: agora, historico: [logComentario(currentUser, "criou a reposição")] };
+      const atendidos = plano.produtos.filter((x) => x.doEstoque > 0);
+      if (atendidos.length) novo.historico!.push(logComentario(currentUser, `usou o estoque da Fábrica (sem produção): ${atendidos.map((x) => `${x.nome} ${x.doEstoque} un.${x.produzir ? ` (produzir ${x.produzir})` : " (nada a produzir)"}`).join("; ")}`));
       // Ciclo completo: PRODUÇÃO por produto, EXPEDIÇÃO por unidade (separar) e UNIDADES por unidade
       // (a loja confere o que recebeu). Todas vencem na entrega.
       const prod = tarefasDaOrdem(novo, produtos, currentUser);
@@ -1040,9 +1046,11 @@ function tarefasDaOrdem(pedido: Pedido, produtos: Produto[], user: TeamMember): 
   for (const { id, p } of ids) {
     const nome = p?.nome ?? "Produto removido";
     for (const l of LOCAIS_ESTOQUE) {
-      const q = itemQtd(pedido.itens, id, l.id);
+      // O que o estoque da Fábrica já atende não vira produção (necessidade real).
+      const doEst = qtdDoEstoque(pedido, id, l.id);
+      const q = itemQtd(pedido.itens, id, l.id) - doEst;
       if (q <= 0) continue;
-      const desc = `<p><strong>Lista de reposição:</strong> ${pedido.titulo}${pedido.entrega ? ` · entrega ${pedido.entrega}` : ""}</p><p>Produzir <strong>${q} un. de ${nome}</strong> para <strong>${l.label}</strong>. Registre o produzido antes de concluir.</p>`;
+      const desc = `<p><strong>Lista de reposição:</strong> ${pedido.titulo}${pedido.entrega ? ` · entrega ${pedido.entrega}` : ""}</p><p>Produzir <strong>${q} un. de ${nome}</strong> para <strong>${l.label}</strong>.${doEst ? ` As outras ${doEst} un. saem do estoque da Fábrica.` : ""} Registre o produzido antes de concluir.</p>`;
       out.push({
         id: `t-${base}-p${out.length}`, titulo: `${nome} - ${l.label}: ${q}`, gestor: user.id, status: "verificar", prio: "normal", tipo: "Produção", categoria: "operacional",
         pedidoId: pedido.id, produtoId: id, quantidade: q, local: l.id, conferencia: [{ produtoId: id, pedido: q }],

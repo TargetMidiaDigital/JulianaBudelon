@@ -3,7 +3,7 @@
 import { css } from "@/lib/css";
 import { LOCAIS_ESTOQUE } from "@/lib/estoque";
 import { pedidoStatusInfo } from "@/lib/pedido";
-import { divergencias, relatorioDaOrdem, textoDivergencias, type LinhaRelatorio } from "@/lib/relatorio";
+import { aProduzir, divergencias, relatorioDaOrdem, textoDivergencias, type LinhaRelatorio } from "@/lib/relatorio";
 import type { Pedido } from "@/lib/types";
 import { useFecharComEsc } from "../ui/useFecharComEsc";
 import { abrirImpressao } from "@/lib/impressao";
@@ -34,7 +34,7 @@ export default function RelatorioOrdem({ pedido, onClose }: { pedido: Pedido; on
   const geradoEm = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "");
 
   const imprimir = () => {
-    const linha = (l: LinhaRelatorio) => `<tr><td>${esc(l.produto)}</td>${COLS.map((c) => { const k = c.toLowerCase() as "pedido"; const v = l[k]; const ref = c === "Recebido" ? (l.separado ?? l.pedido) : l.pedido; const diff = c !== "Pedido" && v != null && v !== ref; return `<td class="n${diff ? " d" : ""}">${val(v)}</td>`; }).join("")}<td class="d">${esc(textoDivergencias(l))}</td></tr>`;
+    const linha = (l: LinhaRelatorio) => `<tr><td>${esc(l.produto)}</td>${COLS.map((c) => { const k = c.toLowerCase() as "pedido"; const v = l[k]; const ref = c === "Recebido" ? (l.separado ?? l.pedido) : c === "Produzido" ? aProduzir(l) : l.pedido; const diff = c !== "Pedido" && v != null && v !== ref; return `<td class="n${diff ? " d" : ""}">${val(v)}</td>`; }).join("")}<td class="d">${esc(textoDivergencias(l))}</td></tr>`;
     const corpo = grupos.map((g) => `<h3>${esc(g.label)}</h3><table><thead><tr><th>Produto</th>${COLS.map((c) => `<th class="n">${c}</th>`).join("")}<th>Divergências</th></tr></thead><tbody>${g.linhas.map(linha).join("")}<tr class="t"><td>Total</td>${COLS.map((c) => `<td class="n">${val(soma(g.linhas, c.toLowerCase() as "pedido"))}</td>`).join("")}<td></td></tr></tbody></table>`).join("");
     const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório — ${esc(pedido.titulo)}</title><style>
       body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#1B1B28;margin:28px;font-size:12px}
@@ -86,7 +86,7 @@ export default function RelatorioOrdem({ pedido, onClose }: { pedido: Pedido; on
                     <span style={css("font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;")}>{l.produto}</span>
                     <span style={css("text-align:right; font-size:13px; font-weight:700; color:#5B6472; font-variant-numeric:tabular-nums;")}>{l.pedido}</span>
                     {(["produzido", "separado", "recebido"] as const).map((k) => (
-                      <span key={k} style={css(`text-align:right; font-size:13px; font-weight:800; font-variant-numeric:tabular-nums; color:${cor(l[k], k === "recebido" ? (l.separado ?? l.pedido) : l.pedido)};`)}>{val(l[k])}</span>
+                      <span key={k} style={css(`text-align:right; font-size:13px; font-weight:800; font-variant-numeric:tabular-nums; color:${cor(l[k], k === "recebido" ? (l.separado ?? l.pedido) : k === "produzido" ? aProduzir(l) : l.pedido)};`)}>{k === "produzido" && l.doEstoque ? (l.produzido === null ? "estoque" : `${val(l[k])} +${l.doEstoque} est.`) : val(l[k])}</span>
                     ))}
                     <span style={css(`font-size:12px; font-weight:700; color:${onde ? "#CC3338" : "#B6BAC4"};`)}>{onde ?? "—"}</span>
                   </div>

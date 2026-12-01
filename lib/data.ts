@@ -6,6 +6,7 @@ import { seedLinkBio } from "./seed";
 import { parseQuantidades } from "./estoque";
 import { parseConferencia } from "./conferencia";
 import { PEDIDO_STATUS_ORDER, entregaParaBR, parseItens } from "./pedido";
+import { parseDoEstoque } from "./necessidade";
 
 /**
  * Leitura do banco (servidor) → o mesmo formato que o store usa no navegador (`AppData`,
@@ -145,12 +146,12 @@ export function produtoDe(r: ProdutoRow): Produto {
   return { id: r.id, nome: r.nome, categoria: r.categoria ?? "", quantidades: parseQuantidades(r.estoque), historico: parseComentarios(r.historico), criada: r.criada ?? undefined, atualizada: r.updated_at ?? undefined };
 }
 
-export type PedidoRow = { id: string; titulo: string; status: string | null; criado_por: string | null; entrega: string | null; itens: unknown; historico: unknown; criada: string | null; updated_at: string | null };
+export type PedidoRow = { id: string; titulo: string; status: string | null; criado_por: string | null; entrega: string | null; itens: unknown; do_estoque?: unknown; historico: unknown; criada: string | null; updated_at: string | null };
 export function pedidoDe(r: PedidoRow): Pedido {
   const st = (PEDIDO_STATUS_ORDER as string[]).includes(r.status ?? "") ? (r.status as PedidoStatus) : "aberta";
   return {
     id: r.id, titulo: r.titulo, status: st, criadoPor: r.criado_por ?? "", entrega: entregaParaBR(r.entrega),
-    itens: parseItens(r.itens), historico: parseComentarios(r.historico), criada: r.criada ?? undefined, atualizada: r.updated_at ?? undefined,
+    itens: parseItens(r.itens), doEstoque: parseDoEstoque(r.do_estoque), historico: parseComentarios(r.historico), criada: r.criada ?? undefined, atualizada: r.updated_at ?? undefined,
   };
 }
 
