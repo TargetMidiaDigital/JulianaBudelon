@@ -63,6 +63,8 @@ const TIPO_COR: Record<string, string> = {
 };
 const tipoCor = (t: string) => TIPO_COR[t] ?? "#7A8090";
 
+import RelatorioProducao from "../modals/RelatorioProducao";
+
 export default function ListaView({
   selectable = false,
   page = "listaview",
@@ -108,6 +110,7 @@ export default function ListaView({
     ...(contaOrigem("avulsa") || origem === "avulsa" ? [{ key: "avulsa" as const, label: "Avulsas", n: contaOrigem("avulsa"), cor: "#7A8090" }] : []),
   ];
   const tasks = page === "listaview" && origem ? tarefasPagina.filter((t) => origemProducao(t) === origem) : tarefasPagina;
+  const [relatorioProd, setRelatorioProd] = useState(false);
   const titulo = page === "expedicao" ? "Expedição" : page === "unidades" ? "Lojas" : page === "lojas-encomendas" ? "Encomendas" : "Produção";
   const abrir = setTaskDetailOpen;
 
@@ -430,6 +433,14 @@ export default function ListaView({
             Nova tarefa
           </Hoverable>
         )}
+        {page === "listaview" && (
+          <Hoverable as="button" onClick={() => setRelatorioProd(true)} title="Relatório da produção por período, lojas e produtos"
+            s={css("display:inline-flex; align-items:center; gap:7px; background:#fff; border:1px solid #E2E3E9; color:#3A3F4C; cursor:pointer; font-size:13px; font-weight:700; padding:8px 14px; border-radius:10px;")} hover="background:#FAFAFB">
+            <Svg size={15} sw={2.2}><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="7" rx="1" /></Svg>
+            Relatório
+          </Hoverable>
+        )}
+        {relatorioProd && <RelatorioProducao onClose={() => setRelatorioProd(false)} />}
         <div style={css("display:flex; gap:3px; background:#EDEEF2; border-radius:10px; padding:3px;")}>
           {(["board", "list"] as const).map((v) => {
             const active = listView === v;

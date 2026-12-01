@@ -64,3 +64,51 @@ export function divergencias(l: LinhaRelatorio): { etapa: string; delta: number 
 
 export const textoDivergencias = (l: LinhaRelatorio): string =>
   divergencias(l).map((d) => `${d.etapa} ${d.delta > 0 ? "+" : "−"}${Math.abs(d.delta)}`).join(" · ");
+
+// ── Relatório da Produção (período × lojas × produtos) ──────────────────────
+
+/** Soma de uma etapa em várias reposições: o registrado e quantas linhas ainda estão sem registro. */
+export type SomaEtapa = { v: number; pend: number; n: number } | null; // null = não se aplica (Fábrica); n = linhas somadas
+export type LinhaProducao = {
+  produtoId: string; produto: string; categoria: string; local: string; unidade: string;
+  pedido: number; produzido: SomaEtapa; separado: SomaEtapa; recebido: SomaEtapa; reposicoes: number;
+};
+
+/** "dd/mm/aaaa" → "aaaa-mm-dd" (vazio se inválida). */
+export const isoDeBR = (s?: string) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s ?? ""); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; };
+
+/**
+ * Junta as reposições com ENTREGA no período (de/até em aaaa-mm-dd, inclusive) e soma, por loja ×
+ * produto, o pedido e o que cada etapa registrou. `locais`/`produtoId` vazios = todos.
+ */
+export function relatorioProducao(x: { pedidos: Pedido[]; tasks: Task[]; produtos: Produto[]; de: string; ate: string; locais: string[]; produtoId: string }): { linhas: LinhaProducao[]; reposicoes: Pedido[] } {
+  const reposicoes = x.pedidos.filter((p) => { const d = isoDeBR(p.entrega); return !!d && d >= x.de && d <= x.ate; });
+  const mapa = new Map<string, LinhaProducao>();
+  const somar = (a: SomaEtapa, v: number | null | undefined): SomaEtapa => (v === null ? a : { v: (a?.v ?? 0) + (v ?? 0), pend: (a?.pend ?? 0) + (v === undefined ? 1 : 0), n: (a?.n ?? 0) + 1 });
+  for (const rp of reposicoes) {
+    for (const l of relatorioDaOrdem(rp, x.tasks, x.produtos)) {
+      if (x.locais.length && !x.locais.includes(l.local)) continue;
+      if (x.produtoId && l.produtoId !== x.produtoId) continue;
+      const k = `${l.local}|${l.produtoId}`;
+      const a = mapa.get(k) ?? { produtoId: l.produtoId, produto: l.produto, categoria: l.categoria, local: l.local, unidade: l.unidade, pedido: 0, produzido: null, separado: null, recebido: null, reposicoes: 0 };
+      mapa.set(k, { ...a, pedido: a.pedido + l.pedido, produzido: somar(a.produzido, l.produzido), separado: somar(a.separado, l.separado), recebido: somar(a.recebido, l.recebido), reposicoes: a.reposicoes + 1 });
+    }
+  }
+  const ordemCat = (c: string) => { const i = CATEGORIAS_ESTOQUE.findIndex((y) => y.v === c); return i < 0 ? 999 : i; };
+  const ordemLocal = (id: string) => LOCAIS_ESTOQUE.findIndex((l) => l.id === id);
+  const linhas = [...mapa.values()].sort((a, b) => ordemLocal(a.local) - ordemLocal(b.local) || ordemCat(a.categoria) - ordemCat(b.categoria) || a.produto.localeCompare(b.produto, "pt"));
+  return { linhas, reposicoes };
+}
+
+/** Divergências da linha somada — só nas etapas já registradas por inteiro (sem pendência). */
+export function divergenciasProducao(l: LinhaProducao): { etapa: string; delta: number }[] {
+  const ok = (s: SomaEtapa) => s != null && s.pend === 0;
+  const out: { etapa: string; delta: number }[] = [];
+  if (ok(l.produzido) && l.produzido!.v !== l.pedido) out.push({ etapa: "Produção", delta: l.produzido!.v - l.pedido });
+  if (ok(l.separado) && l.separado!.v !== l.pedido) out.push({ etapa: "Expedição", delta: l.separado!.v - l.pedido });
+  const enviado = ok(l.separado) ? l.separado!.v : l.pedido;
+  if (ok(l.recebido) && l.recebido!.v !== enviado) out.push({ etapa: "Recebimento", delta: l.recebido!.v - enviado });
+  return out;
+}
+export const textoDivergenciasProducao = (l: LinhaProducao): string =>
+  divergenciasProducao(l).map((d) => `${d.etapa} ${d.delta > 0 ? "+" : "−"}${Math.abs(d.delta)}`).join(" · ");
