@@ -18,7 +18,9 @@ import LogLine from "../ui/LogLine";
 import { DEFAULT_DUE_TIME } from "@/lib/format";
 import { PRIO_ORDER, gestorOf, responsaveisDoScope, proximoStatusTarefa, statusEscolhiveis, useApp } from "../store";
 import { pedidoStatusInfo } from "@/lib/pedido";
-import { ehEncomendaLoja, ehExpedicao, rotuloEncomenda, semEtapaDoMeio } from "@/lib/tarefas";
+import { ehEncomendaLoja, ehExpedicao, ehProducao, rotuloEncomenda, semEtapaDoMeio } from "@/lib/tarefas";
+import { linhasDaTarefa } from "@/lib/conferencia";
+import { LOCAIS_ESTOQUE, qtdEm } from "@/lib/estoque";
 import { htmlRomaneio, imprimirRomaneio } from "@/lib/romaneio";
 import Conferencia from "../ui/Conferencia";
 import { UnidadePill } from "../screens/ListaView";
@@ -163,6 +165,29 @@ function TaskDetailBody({ t }: { t: Task }) {
                 </Row>
               )}
               <Row label="Última atualização"><span style={css("font-size:13.5px; font-weight:600; color:#5B6472;")}>{t.atualizada ? `${t.atualizada}${t.atualizadaHora ? ` ${t.atualizadaHora}` : ""}` : "—"}</span></Row>
+              {/* Produção: quanto já existe do produto (estoque da Fábrica e, se for para uma loja, o da loja). */}
+              {ehProducao(t) && (() => {
+                const ls = linhasDaTarefa(t);
+                if (!ls.length) return null;
+                const loja = t.local && t.local !== "fabrica" ? LOCAIS_ESTOQUE.find((l) => l.id === t.local) : undefined;
+                return (
+                  <Row label="Estoque">
+                    <span style={css("display:flex; flex-direction:column; gap:3px; padding:4px 9px;")}>
+                      {ls.map((l) => {
+                        const p = produtos.find((x) => x.id === l.produtoId);
+                        const fab = p ? qtdEm(p.quantidades, "fabrica") : 0;
+                        return (
+                          <span key={l.produtoId} style={css("font-size:13px; font-weight:600; color:#3A3F4C;")}>
+                            {ls.length > 1 && <span style={css("color:#7A8090; font-weight:600;")}>{p?.nome ?? "Produto"}: </span>}
+                            <b style={css(`color:${fab > 0 ? "#1B7F4D" : "#CC3338"};`)}>{fab} un.</b> na Fábrica
+                            {loja && p && <span style={css("color:#7A8090;")}> · {qtdEm(p.quantidades, loja.id)} un. em {loja.label}</span>}
+                          </span>
+                        );
+                      })}
+                    </span>
+                  </Row>
+                );
+              })()}
               <Row label="Data de vencimento">
                 <DatePicker date={t.venc} time={t.vencHora} align="left" z={66} onSave={(d, h) => updateTask(t.id, { venc: d, vencHora: h })} trigger={(toggle) => (
                   <Hoverable onClick={toggle} s={css("display:inline-flex; align-items:center; gap:7px; font-size:13.5px; font-weight:700; color:#5B6472; cursor:pointer; padding:5px 9px; border-radius:7px;")} hover="background:#F2F3F6"><Svg size={14}><rect x="3" y="4.5" width="18" height="16" rx="2.2" /><path d="M3 9h18M8 3v3M16 3v3" /></Svg>{t.venc} {t.vencHora || DEFAULT_DUE_TIME}</Hoverable>
