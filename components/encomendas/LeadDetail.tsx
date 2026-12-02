@@ -13,6 +13,7 @@ import { LinkPedidoCliente } from "./LinkAcompanhamento";
 import { EditarPedidoModal, ExcluirContatoModal, ExcluirPedidoModal, HistoricoPedido, PedidosExcluidos } from "./EditarPedido";
 import { useApp } from "../store";
 import {
+  STATUS_MANUAIS, antesDasTarefas,
   LEAD_STATUS, podeEditarPedido, podeExcluirPedido, corLead, corPedido, dataBR, enderecoLinha, itensDoPedido, linkWhatsapp, numeroPedido, useEncomendas,
   type LeadStatus, type PedidoStatus,
 } from "@/lib/encomendas";
@@ -111,8 +112,8 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
                       <div style={css("border-top:1px solid #F0F1F4; padding:10px 14px 12px; display:flex; flex-direction:column; gap:2px;")}>
                         <Linha k="Status do pedido" v={
                           <span style={css("display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;")}>
-                            <Seletor disabled={!canEdit || p.status !== "Verificar pagamento"} valor={p.status} cor={corPedido(p.status)} opcoes={[{ v: "Verificar pagamento", cor: corPedido("Verificar pagamento") }, { v: "Confirmado com o cliente", cor: corPedido("Confirmado com o cliente") }]} onChange={(v) => setPedidoStatus(p.id, v as PedidoStatus)} />
-                            {p.status !== "Verificar pagamento" && <span style={css("font-size:11.5px; color:#9398A6; font-weight:600;")}>muda sozinho pela Produção e pela loja</span>}
+                            <Seletor disabled={!canEdit || !antesDasTarefas(p.status)} valor={p.status} cor={corPedido(p.status)} opcoes={STATUS_MANUAIS.map((s) => ({ v: s, cor: corPedido(s) }))} onChange={(v) => setPedidoStatus(p.id, v as PedidoStatus)} />
+                            {!antesDasTarefas(p.status) && <span style={css("font-size:11.5px; color:#9398A6; font-weight:600;")}>muda sozinho pela Produção e pela loja</span>}
                           </span>
                         } />
                         <Linha k={itens.length > 1 ? `Itens (${itens.length})` : "Itens"} v={
@@ -157,7 +158,7 @@ export default function LeadDetail({ leadId, pedidoAberto, canEdit, onClose }: {
             </div>
             {excluidos.length > 0 && <div style={css("margin-top:12px;")}><PedidosExcluidos logs={excluidos} /></div>}
             {!config.pixChave && meus.some((p) => p.status === "Verificar pagamento") && (
-              <div style={css("margin-top:10px; font-size:12px; color:#7A8090;")}>Confirmou o PIX? Mude o pedido para <b>Confirmado com o cliente</b>: o WhatsApp abre com a mensagem de confirmação pronta e o pedido entra na fila de produção. Depois o status anda sozinho: <b>Em produção</b> (Produção começou), <b>Pronto para retirada</b> (loja recebeu) e <b>Entregue</b> (loja entregou).</div>
+              <div style={css("margin-top:10px; font-size:12px; color:#7A8090;")}>Confirmou o PIX? Mude o pedido para <b>Pagamento confirmado</b> e, depois de falar com o cliente, para <b>Confirmado com o cliente</b>: o WhatsApp abre com a mensagem de confirmação pronta e o pedido entra na fila de produção. Depois o status anda sozinho: <b>Em produção</b> (Produção começou), <b>Pronto para retirada</b> (loja recebeu) e <b>Entregue</b> (loja entregou).</div>
             )}
           </div>
 

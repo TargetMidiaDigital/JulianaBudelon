@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { css } from "@/lib/css";
 import { LOCAIS_ESTOQUE } from "@/lib/estoque";
-import { aProduzir, divergenciasProducao, relatorioProducao, textoDivergenciasProducao, type LinhaProducao, type SomaEtapa } from "@/lib/relatorio";
+import { aProduzir, divergenciasProducao, relatorioProducao, textoDivergenciasProducao, type LinhaProducao, type OrigemRelatorio, type SomaEtapa } from "@/lib/relatorio";
 import { abrirImpressao } from "@/lib/impressao";
 import { useFecharComEsc } from "../ui/useFecharComEsc";
 import { useIsMobile } from "@/lib/useIsMobile";
@@ -45,6 +45,7 @@ export default function RelatorioProducao({ onClose }: { onClose: () => void }) 
   const [ate, setAte] = useState(fimDoMes(hoje));
   const [locais, setLocais] = useState<string[]>([]); // vazio = todas
   const [produtoId, setProdutoId] = useState("");
+  const [origem, setOrigem] = useState<OrigemRelatorio>("reposicao");
   const usarPreset = (p: Preset) => {
     setPreset(p);
     if (p === "hoje") { setDe(hoje); setAte(hoje); }
@@ -55,7 +56,10 @@ export default function RelatorioProducao({ onClose }: { onClose: () => void }) 
   };
   const alternaLocal = (id: string) => setLocais((ls) => (ls.includes(id) ? ls.filter((x) => x !== id) : [...ls, id]));
 
-  const { linhas, reposicoes } = useMemo(() => relatorioProducao({ pedidos, tasks, produtos, de, ate: ate || de, locais, produtoId }), [pedidos, tasks, produtos, de, ate, locais, produtoId]);
+  const { linhas, reposicoes, encomendas } = useMemo(() => relatorioProducao({ pedidos, tasks, produtos, de, ate: ate || de, locais, produtoId, origem }), [pedidos, tasks, produtos, de, ate, locais, produtoId, origem]);
+  const nomeOrigem = origem === "reposicao" ? "Reposições" : origem === "encomenda" ? "Encomendas" : "Reposições e encomendas";
+  const resumoQtd = [origem !== "encomenda" ? `${reposicoes.length} reposiç${reposicoes.length === 1 ? "ão" : "ões"}` : "", origem !== "reposicao" ? `${encomendas} encomenda${encomendas === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+  const nomeLinha = (l: LinhaProducao) => (l.origem === "encomenda" && origem === "ambos" ? `${l.produto} (encomenda)` : l.produto);
   const grupos = LOCAIS_ESTOQUE.map((l) => ({ ...l, linhas: linhas.filter((x) => x.local === l.id) })).filter((g) => g.linhas.length);
   const comDiv = linhas.filter((l) => divergenciasProducao(l).length).length;
   const pendentes = linhas.filter((l) => [l.produzido, l.separado, l.recebido].some((s) => s && s.pend)).length;
@@ -69,7 +73,7 @@ export default function RelatorioProducao({ onClose }: { onClose: () => void }) 
     const geradoEm = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "");
     const logo = workspace.logo ? (workspace.logo.startsWith("http") || workspace.logo.startsWith("data:") ? workspace.logo : `${window.location.origin}${workspace.logo}`) : `${window.location.origin}/logo.png`;
     const td = (s: SomaEtapa, ref: number) => `<td class="n" style="color:${corEtapa(s, ref)}">${txt(s)}</td>`;
-    const linha = (l: LinhaProducao) => `<tr><td>${esc(l.produto)}</td><td class="n">${l.pedido}</td>${td(l.produzido, aProduzir(l))}${td(l.separado, l.pedido)}${td(l.recebido, l.separado && !l.separado.pend ? l.separado.v : l.pedido)}<td class="d">${esc(textoDivergenciasProducao(l))}</td></tr>`;
+    const linha = (l: LinhaProducao) => `<tr><td>${esc(nomeLinha(l))}</td><td class="n">${l.pedido}</td>${td(l.produzido, aProduzir(l))}${td(l.separado, l.pedido)}${td(l.recebido, l.separado && !l.separado.pend ? l.separado.v : l.pedido)}<td class="d">${esc(textoDivergenciasProducao(l))}</td></tr>`;
     const corpo = grupos.map((g) => `<h3>${esc(g.label)}</h3><table><thead><tr><th>Produto</th><th class="n">Pedido</th><th class="n">Produzido</th><th class="n">Separado</th><th class="n">Recebido</th><th>Divergências</th></tr></thead><tbody>${g.linhas.map(linha).join("")}<tr class="t"><td>Total</td><td class="n">${g.linhas.reduce((s, l) => s + l.pedido, 0)}</td>${ETAPAS.map(([k]) => `<td class="n">${txt(somaEtapa(g.linhas, k))}</td>`).join("")}<td></td></tr></tbody></table>`).join("");
     const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório da produção — ${esc(periodo)}</title><style>
       *{box-sizing:border-box} body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#1B1B28;margin:0 auto;padding:14mm 12mm;max-width:210mm;font-size:11px;background:#fff}
@@ -82,9 +86,9 @@ export default function RelatorioProducao({ onClose }: { onClose: () => void }) 
       th{font-size:8.5px;text-transform:uppercase;letter-spacing:.4px;color:#7A8090;border-bottom:1.5px solid #B6BAC4} .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       .d{color:#CC3338;font-weight:700} tr.t td{font-weight:700;background:#F4F5F7} tr{page-break-inside:avoid}
       .nota{margin-top:10px;color:#7A8090;font-size:9.5px} @page{size:A4;margin:12mm}</style></head><body>
-      <div class="top"><img src="${esc(logo)}" alt=""><div><h1>Relatório da produção</h1><div class="meta">${esc(workspace.nome || "Ju Budelon")} · entrega ${esc(periodo)} · ${esc(nomeLojas)} · ${esc(nomeProduto)}</div></div><div class="em">emitido em<br><b>${geradoEm}</b></div></div>
-      <div class="res"><div><span>Reposições</span><b>${reposicoes.length}</b></div><div><span>Pedido</span><b>${totalPedido} un.</b></div><div><span>Produzido</span><b>${txt(totalProd)}${totalProd ? " un." : ""}</b></div><div><span>Com divergência</span><b>${comDiv}</b></div><div><span>Etapas sem registro</span><b>${pendentes}</b></div></div>
-      ${linhas.length ? corpo : "<p>Nenhuma reposição com entrega no período para esse filtro.</p>"}
+      <div class="top"><img src="${esc(logo)}" alt=""><div><h1>Relatório da produção</h1><div class="meta">${esc(workspace.nome || "Ju Budelon")} · entrega ${esc(periodo)} · ${esc(nomeOrigem)} · ${esc(nomeLojas)} · ${esc(nomeProduto)}</div></div><div class="em">emitido em<br><b>${geradoEm}</b></div></div>
+      <div class="res">${origem !== "encomenda" ? `<div><span>Reposições</span><b>${reposicoes.length}</b></div>` : ""}${origem !== "reposicao" ? `<div><span>Encomendas</span><b>${encomendas}</b></div>` : ""}<div><span>Pedido</span><b>${totalPedido} un.</b></div><div><span>Produzido</span><b>${txt(totalProd)}${totalProd ? " un." : ""}</b></div><div><span>Com divergência</span><b>${comDiv}</b></div><div><span>Etapas sem registro</span><b>${pendentes}</b></div></div>
+      ${linhas.length ? corpo : "<p>Nada com entrega no período para esse filtro.</p>"}
       <div class="nota">“—” = etapa ainda sem registro · * = parte registrada (soma só o que já foi registrado) · “n/a”: a parte da Fábrica não passa por expedição/recebimento · reposições incluídas: ${esc(reposicoes.map((r) => `${r.titulo} (${r.entrega})`).join("; ") || "nenhuma")}</div>
       <script>window.onload=()=>{setTimeout(()=>window.print(),200)}</script></body></html>`;
     abrirImpressao(html);
@@ -125,6 +129,13 @@ export default function RelatorioProducao({ onClose }: { onClose: () => void }) 
               </div>
             </div>
             <div>
+              <div style={rot}>Incluir</div>
+              <div style={css("display:flex; gap:6px; flex-wrap:wrap;")}>
+                {([["reposicao", "Só reposições"], ["ambos", "Reposições + encomendas"], ["encomenda", "Só encomendas"]] as const).map(([v, r]) => <button key={v} onClick={() => setOrigem(v)} style={chip(origem === v)}>{r}</button>)}
+              </div>
+              {origem !== "reposicao" && <div style={css("font-size:11.5px; color:#9398A6; margin-top:6px;")}>Encomendas entram pela data de retirada (vencimento da tarefa de produção) e não passam por expedição.</div>}
+            </div>
+            <div>
               <div style={rot}>Lojas</div>
               <div style={css("display:flex; gap:6px; flex-wrap:wrap;")}>
                 <button onClick={() => setLocais([])} style={chip(!locais.length)}>Todas</button>
@@ -145,7 +156,7 @@ export default function RelatorioProducao({ onClose }: { onClose: () => void }) 
 
           {/* Resumo */}
           <div style={css("display:flex; gap:8px; flex-wrap:wrap; align-items:center;")}>
-            <span style={css("padding:5px 10px; border-radius:8px; background:#F4F4F7; color:#3A3F4C; font-size:12.5px; font-weight:700;")}>{reposicoes.length} reposiç{reposicoes.length === 1 ? "ão" : "ões"} · {totalPedido} un. pedidas · {txt(totalProd)} produzidas</span>
+            <span style={css("padding:5px 10px; border-radius:8px; background:#F4F4F7; color:#3A3F4C; font-size:12.5px; font-weight:700;")}>{resumoQtd} · {totalPedido} un. pedidas · {txt(totalProd)} produzidas</span>
             <span style={css(`padding:5px 10px; border-radius:8px; font-size:12.5px; font-weight:700; background:${comDiv ? "#FDECEC" : "#E7F6EE"}; color:${comDiv ? "#CC3338" : "#1B7F4D"};`)}>{comDiv ? `${comDiv} com divergência` : "Sem divergências"}</span>
             {pendentes > 0 && <span style={css("padding:5px 10px; border-radius:8px; background:#FFF7E0; color:#9C7414; font-size:12.5px; font-weight:700;")}>* {pendentes} com etapa sem registro</span>}
             <div style={{ flex: 1 }} />
@@ -154,7 +165,7 @@ export default function RelatorioProducao({ onClose }: { onClose: () => void }) 
             </Hoverable>
           </div>
 
-          {!grupos.length && <div style={css("padding:30px 16px; text-align:center; color:#9398A6; font-size:13px; border:1px dashed #E2E3E9; border-radius:12px;")}>Nenhuma reposição com entrega em {periodo} para esse filtro.</div>}
+          {!grupos.length && <div style={css("padding:30px 16px; text-align:center; color:#9398A6; font-size:13px; border:1px dashed #E2E3E9; border-radius:12px;")}>Nada com entrega em {periodo} para esse filtro ({nomeOrigem.toLowerCase()}).</div>}
           {grupos.map((g) => (
             <div key={g.id} style={css("border:1px solid #ECEDF1; border-radius:11px; overflow-x:auto; overflow-y:hidden; flex:none;")}>
               <div style={css("min-width:600px;")}>
@@ -165,8 +176,8 @@ export default function RelatorioProducao({ onClose }: { onClose: () => void }) 
                 {g.linhas.map((l, i) => {
                   const onde = textoDivergenciasProducao(l) || null;
                   return (
-                    <div key={l.produtoId} style={css(`${grid} padding:7px 12px; ${i ? "border-top:1px solid #F4F5F7;" : ""} ${onde ? "background:#FFF8F8;" : ""}`)}>
-                      <span style={css("font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;")} title={`${l.reposicoes} reposiç${l.reposicoes === 1 ? "ão" : "ões"}`}>{l.produto}</span>
+                    <div key={`${l.origem}|${l.produtoId}`} style={css(`${grid} padding:7px 12px; ${i ? "border-top:1px solid #F4F5F7;" : ""} ${onde ? "background:#FFF8F8;" : ""}`)}>
+                      <span style={css("font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;")} title={`${l.reposicoes} ${l.origem === "encomenda" ? (l.reposicoes === 1 ? "encomenda" : "encomendas") : l.reposicoes === 1 ? "reposição" : "reposições"}`}>{l.produto}{l.origem === "encomenda" && origem === "ambos" && <span style={css("margin-left:6px; font-size:10.5px; font-weight:800; color:#C2410C; background:#FFF1E6; padding:1px 6px; border-radius:999px;")}>Encomenda</span>}</span>
                       <span style={css("text-align:right; font-size:13px; font-weight:700; color:#5B6472; font-variant-numeric:tabular-nums;")}>{l.pedido}</span>
                       {ETAPAS.map(([k]) => {
                         const ref = k === "recebido" && l.separado && !l.separado.pend ? l.separado.v : k === "produzido" ? aProduzir(l) : l.pedido;
@@ -184,7 +195,7 @@ export default function RelatorioProducao({ onClose }: { onClose: () => void }) 
               </div>
             </div>
           ))}
-          {grupos.length > 0 && <div style={css("font-size:11.5px; color:#9398A6;")}>“—”: etapa ainda sem registro. * parte registrada: o número soma só o que já foi registrado. “n/a”: a parte da Fábrica não passa por expedição e recebimento.</div>}
+          {grupos.length > 0 && <div style={css("font-size:11.5px; color:#9398A6;")}>“—”: etapa ainda sem registro. * parte registrada: o número soma só o que já foi registrado. “n/a”: a parte da Fábrica não passa por expedição e recebimento, nem as encomendas pela expedição.</div>}
         </div>
       </div>
     </>

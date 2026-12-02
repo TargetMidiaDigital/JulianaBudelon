@@ -28,7 +28,7 @@ import DescricaoPopover from "../ui/DescricaoPopover";
 import EditableTitle from "../ui/EditableTitle";
 import { CATEGORIAS_ESTOQUE, LOCAIS_ESTOQUE, corDoLocal } from "@/lib/estoque";
 import FiltroTarefas from "../FiltroTarefas";
-import { origemProducao, pageSemProducao, tarefasDaPage, type OrigemProducao } from "@/lib/tarefas";
+import { FILTRO_DATA, criadorDaTarefa, normalizaBusca, origemProducao, pageSemProducao, passaFiltroData, tarefasDaPage, type FiltroData, type OrigemProducao } from "@/lib/tarefas";
 import BulkActionsBar, { SelectCheck, BULK_BTN } from "../ui/BulkActionsBar";
 import { useIsMobile } from "@/lib/useIsMobile";
 import BotaoAvancar from "../ui/BotaoAvancar";
@@ -102,9 +102,10 @@ export default function ListaView({
   const tarefasPagina = tarefasDaPage(todasTasks, page);
   // Produção: filtro de origem (Ordem de Serviço × Encomendas do CRM × criadas à mão).
   const [origem, setOrigem] = useState<OrigemProducao | "">("");
-  const contaOrigem = (o: OrigemProducao) => tarefasPagina.filter((t) => origemProducao(t) === o && t.status !== "validada").length;
+  const aberta = (t: Task) => t.status !== "concluida" && t.status !== "validada";
+  const contaOrigem = (o: OrigemProducao) => tarefasPagina.filter((t) => origemProducao(t) === o && aberta(t)).length;
   const origens: { key: OrigemProducao | ""; label: string; n: number; cor: string }[] = page !== "listaview" ? [] : [
-    { key: "", label: "Todas", n: tarefasPagina.filter((t) => t.status !== "validada").length, cor: "#5B6472" },
+    { key: "", label: "Todas", n: tarefasPagina.filter(aberta).length, cor: "#5B6472" },
     { key: "os", label: "Lista de reposição", n: contaOrigem("os"), cor: "#2563EB" },
     { key: "encomenda", label: "Encomendas", n: contaOrigem("encomenda"), cor: "#C2410C" },
     ...(contaOrigem("avulsa") || origem === "avulsa" ? [{ key: "avulsa" as const, label: "Avulsas", n: contaOrigem("avulsa"), cor: "#7A8090" }] : []),
@@ -115,7 +116,12 @@ export default function ListaView({
   const abrir = setTaskDetailOpen;
 
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const [showValidadas, setShowValidadas] = useState(false);
+  const [showValidadas, setShowValidadas] = useState(false); // mostra as concluídas (ocultas por padrão)
+  // Filtros da lista: vencimento (abre em "Hoje + atrasadas"), busca pelo nome e quem criou.
+  const [filtroData, setFiltroData] = useState<FiltroData>("hoje");
+  const [diaFiltro, setDiaFiltro] = useState(""); // aaaa-mm-dd (filtro "Escolher data")
+  const [busca, setBusca] = useState("");
+  const [criador, setCriador] = useState(""); // "" = todos, "sistema" ou id da pessoa
   const [confirmDel, setConfirmDel] = useState<Task | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const copiarLink = async (id: string) => {
@@ -188,12 +194,19 @@ export default function ListaView({
   if (globalPrio) tsBase = tsBase.filter((t) => t.prio === globalPrio);
   const locaisFiltro = idsDoFiltro(globalLocal); // uma ou várias lojas
   if (locaisFiltro.length) tsBase = tsBase.filter((t) => !!t.local && locaisFiltro.includes(t.local));
-  // Tarefas validadas saem da visão por padrão; o ícone na toolbar mostra/esconde.
-  const ts = showValidadas ? tsBase : tsBase.filter((t) => t.status !== "validada");
-  // "Validada" só no seletor p/ Head/Admin; coluna no quadro só quando o toggle liga.
+  // Pessoas que criaram tarefas nesta lista (para o filtro "Criada por").
+  const criadores = [...new Set(tarefasPagina.map(criadorDaTarefa).filter((id) => id && id !== "sistema"))].filter((id) => team.some((m) => m.id === id));
+  const diaBR = diaFiltro ? diaFiltro.split("-").reverse().join("/") : "";
+  tsBase = tsBase.filter((t) => passaFiltroData(t, filtroData, diaBR));
+  const termo = normalizaBusca(busca);
+  if (termo) tsBase = tsBase.filter((t) => normalizaBusca(t.titulo).includes(termo));
+  if (criador) tsBase = tsBase.filter((t) => criadorDaTarefa(t) === criador);
+  // Concluídas saem da visão por padrão (o ícone ✓ mostra); filtrando por "Concluída" elas aparecem.
+  const mostrarConcluidas = showValidadas || globalStatus === "concluida";
+  const ts = mostrarConcluidas ? tsBase : tsBase.filter((t) => t.status !== "concluida" && t.status !== "validada");
   const expedicao = pageSemProducao(page); // Expedição e Unidades: sem "Em produção"
   const statusOpts: TaskStatus[] = statusEscolhiveis(canSeeAll, expedicao); // sem "Atrasada" (só o sistema marca); Expedição sem "Em produção"
-  const statusCols: TaskStatus[] = showValidadas ? [...statusDaLista(expedicao), "validada"] : statusDaLista(expedicao);
+  const statusCols: TaskStatus[] = mostrarConcluidas ? statusDaLista(expedicao) : statusDaLista(expedicao).filter((s) => s !== "concluida");
 
   // Data (dd/mm/yyyy) + hora (hh:mm) → timestamp comparável (ordena considerando a hora).
   const dtMs = (d?: string, h?: string): number => {
@@ -294,7 +307,7 @@ export default function ListaView({
   if (!showEmptyGroups) groups = groups.filter((g) => g.tasks.length);
 
   const semTarefas = ts.length === 0;
-  const filtroAtivo = globalStatus !== "" || globalPrio !== "" || globalLocal !== "" || globalGestor !== "todos";
+  const filtroAtivo = globalStatus !== "" || globalPrio !== "" || globalLocal !== "" || globalGestor !== "todos" || filtroData !== "todas" || !!termo || !!criador;
 
   const renderRow = (t: Task) => {
     const g = gestorOf(team, t.gestor);
@@ -402,7 +415,7 @@ export default function ListaView({
       <div className="m-pad m-wrap" style={css("display:flex; align-items:center; gap:16px; padding:24px 30px 18px;")}>
         <div style={{ flex: 1 }}>
           <h1 style={css("margin:0 0 3px; font-size:22px; font-weight:800; letter-spacing:-0.4px;")}>{titulo}</h1>
-          <p style={css("margin:0; color:#7A8090; font-size:13.5px;")}>{ts.length} tarefas{origem ? ` de ${origens.find((o) => o.key === origem)?.label.toLowerCase()}` : ""}{listGroupBy === "none" ? "" : ` · agrupadas por ${GROUP_OPTS.find((o) => o.key === listGroupBy)?.label.toLowerCase()}`}{!showValidadas && tsBase.length > ts.length ? ` · ${tsBase.length - ts.length} validadas ocultas (botão ✓)` : ""}</p>
+          <p style={css("margin:0; color:#7A8090; font-size:13.5px;")}>{ts.length} tarefas{origem ? ` de ${origens.find((o) => o.key === origem)?.label.toLowerCase()}` : ""}{listGroupBy === "none" ? "" : ` · agrupadas por ${GROUP_OPTS.find((o) => o.key === listGroupBy)?.label.toLowerCase()}`}{!mostrarConcluidas && tsBase.length > ts.length ? ` · ${tsBase.length - ts.length} concluídas ocultas (botão ✓)` : ""}</p>
         </div>
         {origens.length > 0 && (
           <div role="tablist" aria-label="Origem das tarefas" className="m-full" style={css("display:flex; gap:3px; background:#EDEEF2; border-radius:11px; padding:3px; flex-wrap:wrap;")}>
@@ -464,7 +477,7 @@ export default function ListaView({
         <Hoverable
           as="button"
           onClick={() => setShowValidadas((v) => !v)}
-          title={showValidadas ? "Ocultar tarefas validadas" : "Mostrar tarefas validadas"}
+          title={showValidadas ? "Ocultar tarefas concluídas" : "Mostrar tarefas concluídas"}
           s={css(`display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; flex:none; border:1px solid ${showValidadas ? "#2563EB" : "#E2E3E9"}; background:${showValidadas ? "#EAF0FE" : "#fff"}; color:${showValidadas ? "#2563EB" : "#5B6472"}; cursor:pointer; border-radius:10px;`)}
           hover={showValidadas ? undefined : "background:#FAFAFB"}
         >
@@ -500,6 +513,66 @@ export default function ListaView({
         <FiltroTarefas />
       </div>
 
+      {/* Busca, vencimento e quem criou (as listas abrem em "Hoje + atrasadas"). */}
+      <div className="m-pad m-wrap" style={css("display:flex; align-items:center; gap:10px; padding:0 30px 14px; flex-wrap:wrap;")}>
+        <div style={css("position:relative; flex:1; min-width:200px; max-width:340px;")}>
+          <Svg size={15} stroke="#9398A6" style={css("position:absolute; left:11px; top:50%; transform:translateY(-50%);")}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></Svg>
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar tarefa pelo nome" aria-label="Buscar tarefa"
+            style={css("width:100%; box-sizing:border-box; border:1px solid #E2E3E9; border-radius:10px; font-size:13px; padding:9px 30px 9px 33px; outline:none; background:#fff;")} />
+          {busca && <button onClick={() => setBusca("")} aria-label="Limpar busca" style={css("position:absolute; right:7px; top:50%; transform:translateY(-50%); border:none; background:transparent; cursor:pointer; color:#9398A6; font-size:15px;")}>×</button>}
+        </div>
+        <Menu width={230} trigger={(toggle) => (
+          <Hoverable as="button" onClick={toggle} aria-label="Vencimento"
+            s={css(`display:inline-flex; align-items:center; gap:8px; background:${filtroData === "todas" ? "#fff" : "#F4EEF0"}; border:1px solid ${filtroData === "todas" ? "#E2E3E9" : BRAND}; color:#3A3F4C; cursor:pointer; font-size:13px; font-weight:700; padding:8px 13px; border-radius:10px;`)} hover="filter:brightness(0.98)">
+            <Svg size={15} stroke={BRAND}><rect x="3" y="4.5" width="18" height="16" rx="2.2" /><path d="M3 9h18M8 3v3M16 3v3" /></Svg>
+            <span style={css("color:#9398A6; font-weight:600;")}>Vencimento:</span>
+            {filtroData === "dia" && diaBR ? diaBR : FILTRO_DATA.find((f) => f.key === filtroData)?.label}
+            <Svg size={13} sw={2.4} stroke="#9398A6"><path d="m6 9 6 6 6-6" /></Svg>
+          </Hoverable>
+        )}>
+          {(close) => (
+            <>
+              {FILTRO_DATA.filter((f) => f.key !== "dia").map((f) => (
+                <MenuItem key={f.key} checked={filtroData === f.key} accent={ACCENT} onClick={() => { setFiltroData(f.key); close(); }}><span style={{ flex: 1 }}>{f.label}</span></MenuItem>
+              ))}
+              <div style={css("border-top:1px solid #F0F1F4; margin-top:4px; padding:8px 10px 6px;")}>
+                <div style={css("font-size:11px; font-weight:700; color:#9398A6; letter-spacing:0.5px; text-transform:uppercase; margin-bottom:5px;")}>Escolher data</div>
+                <input type="date" value={diaFiltro} aria-label="Data de vencimento"
+                  onChange={(e) => { setDiaFiltro(e.target.value); if (e.target.value) setFiltroData("dia"); }}
+                  style={css("width:100%; box-sizing:border-box; border:1px solid #E2E3E9; border-radius:8px; font-size:13px; padding:7px 9px;")} />
+              </div>
+            </>
+          )}
+        </Menu>
+        <Menu width={240} popStyle="max-height:320px; overflow-y:auto;" trigger={(toggle) => (
+          <Hoverable as="button" onClick={toggle} aria-label="Criada por"
+            s={css(`display:inline-flex; align-items:center; gap:8px; background:${criador ? "#F4EEF0" : "#fff"}; border:1px solid ${criador ? BRAND : "#E2E3E9"}; color:#3A3F4C; cursor:pointer; font-size:13px; font-weight:700; padding:8px 13px; border-radius:10px;`)} hover="filter:brightness(0.98)">
+            <span style={css("color:#9398A6; font-weight:600;")}>Criada por:</span>
+            {criador === "" ? "Todos" : criador === "sistema" ? "Sistema" : gestorOf(team, criador).nome}
+            <Svg size={13} sw={2.4} stroke="#9398A6"><path d="m6 9 6 6 6-6" /></Svg>
+          </Hoverable>
+        )}>
+          {(close) => (
+            <>
+              <MenuItem checked={criador === ""} accent={ACCENT} onClick={() => { setCriador(""); close(); }}><span style={{ flex: 1 }}>Todos</span></MenuItem>
+              <MenuItem checked={criador === "sistema"} accent={ACCENT} onClick={() => { setCriador("sistema"); close(); }}><span style={{ flex: 1 }}>Sistema <span style={css("color:#9398A6; font-weight:500;")}>(reposição e encomendas)</span></span></MenuItem>
+              {criadores.map((id) => {
+                const m = gestorOf(team, id);
+                return (
+                  <MenuItem key={id} checked={criador === id} accent={ACCENT} onClick={() => { setCriador(id); close(); }}>
+                    <Avatar ini={m.ini} cor={m.cor} src={m.foto} size={22} fontSize={9} /><span style={{ flex: 1 }}>{m.nome}</span>
+                  </MenuItem>
+                );
+              })}
+            </>
+          )}
+        </Menu>
+        {(filtroData !== "hoje" || busca || criador) && (
+          <button onClick={() => { setFiltroData("hoje"); setDiaFiltro(""); setBusca(""); setCriador(""); }}
+            style={css("border:none; background:transparent; cursor:pointer; color:#7A8090; font-size:12.5px; font-weight:700; text-decoration:underline;")}>Voltar para hoje</button>
+        )}
+      </div>
+
       {semTarefas ? (
         <div style={css("flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:40px 30px; gap:14px;")}>
           <span style={css("width:56px; height:56px; border-radius:16px; background:#F2F3F6; display:flex; align-items:center; justify-content:center; color:#B4B8C4;")}>
@@ -510,7 +583,7 @@ export default function ListaView({
           </div>
           <div style={css("font-size:13px; color:#9398A6; font-weight:600; max-width:340px; line-height:1.5;")}>
             {filtroAtivo
-              ? "Ajuste ou limpe os filtros no botão “Filtrar” para ver mais tarefas."
+              ? "Ajuste o vencimento, a busca, “Criada por” ou o botão “Filtrar” para ver mais tarefas."
               : "Quando houver tarefas, elas aparecem aqui."}
           </div>
         </div>

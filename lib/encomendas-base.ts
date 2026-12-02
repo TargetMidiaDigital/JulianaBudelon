@@ -431,6 +431,7 @@ export const corLead = (s: string) => LEAD_STATUS.find((x) => x.key === s)?.cor 
 /** Status do pedido (o funil do contato e o do pedido são independentes). */
 export const PEDIDO_STATUS = [
   { key: "Verificar pagamento", cor: "#EAB308", agenda: "#2563EB" },
+  { key: "Pagamento confirmado", cor: "#22C55E", agenda: "#15803D" },
   { key: "Confirmado com o cliente", cor: "#0EA5E9", agenda: "#0369A1" },
   { key: "Em produção", cor: "#F97316", agenda: "#D97706" },
   { key: "Pronto para retirada", cor: "#8B5CF6", agenda: "#7C3AED" },
@@ -438,11 +439,18 @@ export const PEDIDO_STATUS = [
 ] as const;
 export type PedidoStatus = (typeof PEDIDO_STATUS)[number]["key"];
 /**
- * No CRM só a primeira mudança é manual (pagamento conferido → "Confirmado com o cliente").
- * Depois o pedido anda sozinho, pelas tarefas: Produção em produção → "Em produção";
- * loja marcou Recebido → "Pronto para retirada"; loja marcou Entregue → "Entregue".
+ * No CRM as primeiras mudanças são manuais: Verificar pagamento → Pagamento confirmado →
+ * Confirmado com o cliente (é aqui que nascem as tarefas da Produção e da loja). Depois o pedido
+ * anda sozinho, pelas tarefas: Produção em produção → "Em produção"; loja marcou Recebido →
+ * "Pronto para retirada"; loja marcou Entregue → "Entregue".
  */
-export const mudancaManualPermitida = (de: PedidoStatus, para: PedidoStatus) => de === "Verificar pagamento" && para === "Confirmado com o cliente";
+export const STATUS_MANUAIS: PedidoStatus[] = ["Verificar pagamento", "Pagamento confirmado", "Confirmado com o cliente"];
+/** Antes de "Confirmado com o cliente": ainda sem tarefas (dá para editar o pedido). */
+export const antesDasTarefas = (s: string) => s === "Verificar pagamento" || s === "Pagamento confirmado";
+export const mudancaManualPermitida = (de: PedidoStatus, para: PedidoStatus) =>
+  antesDasTarefas(de) && (para === "Pagamento confirmado" || para === "Confirmado com o cliente") && PEDIDO_STATUS.findIndex((x) => x.key === para) > PEDIDO_STATUS.findIndex((x) => x.key === de);
+/** Próximo passo manual do pedido (null depois de "Confirmado com o cliente"). */
+export const proximoManual = (s: PedidoStatus): PedidoStatus | null => (s === "Verificar pagamento" ? "Pagamento confirmado" : s === "Pagamento confirmado" ? "Confirmado com o cliente" : null);
 /** Posição no funil (para só avançar, nunca voltar). */
 export const ordemPedido = (s: string) => PEDIDO_STATUS.findIndex((x) => x.key === s);
 
@@ -626,8 +634,8 @@ export function montarPedidoNovo(n: NovoPedido, v: Exclude<ReturnType<typeof val
   };
 }
 
-/** Pagamento confirmado: o pedido sai de "Verificar pagamento" para "Confirmado com o cliente" (ou direto para a produção). */
-export const confirmaPagamento = (de: PedidoStatus, para: PedidoStatus) => de === "Verificar pagamento" && (para === "Confirmado com o cliente" || para === "Em produção");
+/** Confirmado com o cliente: o pedido sai de "Verificar pagamento"/"Pagamento confirmado" e nascem as tarefas da Produção e da loja. */
+export const confirmaPagamento = (de: PedidoStatus, para: PedidoStatus) => antesDasTarefas(de) && (para === "Confirmado com o cliente" || para === "Em produção");
 
 /** Primeiro nome com a inicial maiúscula ("maria da silva" → "Maria"). */
 const primeiroNomeCliente = (nome: string) => {
@@ -844,7 +852,8 @@ export function etapasCliente(a: Pick<Acompanhamento, "tipo" | "unidade">): { st
   const loja = a.unidade?.nome ? `na loja ${a.unidade.nome}` : "na loja";
   return [
     { status: "Verificar pagamento", titulo: "Pedido recebido", texto: "Estamos conferindo o seu pagamento." },
-    { status: "Confirmado com o cliente", titulo: "Pagamento confirmado", texto: "Seu pedido está confirmado e na fila da produção." },
+    { status: "Pagamento confirmado", titulo: "Pagamento confirmado", texto: "Recebemos o seu pagamento. Em breve confirmamos os detalhes com você." },
+    { status: "Confirmado com o cliente", titulo: "Pedido confirmado", texto: "Seu pedido está confirmado e na fila da produção." },
     { status: "Em produção", titulo: "Em produção", texto: "Nossa equipe está preparando a sua encomenda com carinho." },
     { status: "Pronto para retirada", titulo: retirada ? "Pronto para retirada" : "Pronto para entrega", texto: retirada ? `Já está ${loja} esperando por você.` : "Seu pedido está pronto e logo sai para entrega." },
     { status: "Entregue", titulo: retirada ? "Retirado" : "Entregue", texto: "Pedido entregue. Bom apetite!" },
@@ -875,7 +884,7 @@ export type EdicaoPedido = {
 };
 
 /** Só antes de confirmar o pagamento: depois disso o pedido já gerou tarefas na Produção e na loja. */
-export const podeEditarPedido = (p: Pick<PedidoEncomenda, "status">) => p.status === "Verificar pagamento";
+export const podeEditarPedido = (p: Pick<PedidoEncomenda, "status">) => antesDasTarefas(p.status);
 /** Entregue = venda concluída (já deu baixa no estoque da loja): não se exclui. */
 export const podeExcluirPedido = (p: Pick<PedidoEncomenda, "status">) => p.status !== "Entregue";
 

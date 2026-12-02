@@ -3,7 +3,7 @@ import { callOpenRouter, textoDaMensagem, type ContentPart } from "./agent/openr
 import { textoDeDocx } from "./docx";
 import { talentoDe, vagaDe, unidadeDe, parseAnalise, type TalentoRow, type VagaRow, type UnidadeRow } from "./data";
 import { unidadeLabel } from "./localdb";
-import { AGENTE_RECRUTAMENTO, MODELO_RECRUTAMENTO_PADRAO, PDF_ENGINE_PADRAO, PROMPT_RECRUTAMENTO_PADRAO } from "./agente";
+import { AGENTE_RECRUTAMENTO, PDF_ENGINE_PADRAO, PROMPT_RECRUTAMENTO_PADRAO, modeloAtual } from "./agente";
 import type { AnaliseIA, Anexo, Comentario, Talento } from "./types";
 
 /**
@@ -72,7 +72,7 @@ export async function carregarConfigRecrutamento(sb: SupabaseClient): Promise<Co
   const ferr = (r.ferramentas && typeof r.ferramentas === "object" ? r.ferramentas : {}) as Record<string, unknown>;
   return {
     prompt: ((r.prompt as string | null) ?? "").trim() || PROMPT_RECRUTAMENTO_PADRAO,
-    modelo: ((r.openrouter_modelo as string | null) ?? "").trim() || MODELO_RECRUTAMENTO_PADRAO,
+    modelo: modeloAtual(r.openrouter_modelo as string | null),
     engine: ((r.pdf_engine as string | null) ?? "").trim() || PDF_ENGINE_PADRAO,
     token,
     ferramentas: Object.fromEntries(Object.entries(ferr).map(([k, v]) => [k, v !== false])),

@@ -58,3 +58,51 @@ export const passouDaConferencia = (t: ComCategoria, status?: string | null): bo
 export type OrigemProducao = "encomenda" | "os" | "avulsa";
 export const origemProducao = (t: { id: string; tipo?: string; pedidoId?: string }): OrigemProducao =>
   t.tipo === "Encomenda" || t.id.includes("-encp-") ? "encomenda" : t.pedidoId ? "os" : "avulsa";
+
+// ── Filtros das listas (Produção, Expedição, Lojas) ──────────────────────────
+
+/** Filtro de vencimento. "hoje" = vence hoje + atrasadas ainda não concluídas (abre assim). */
+export type FiltroData = "hoje" | "amanha" | "semana" | "atrasadas" | "todas" | "dia";
+export const FILTRO_DATA: { key: FiltroData; label: string }[] = [
+  { key: "hoje", label: "Hoje + atrasadas" },
+  { key: "amanha", label: "Amanhã" },
+  { key: "semana", label: "Próximos 7 dias" },
+  { key: "atrasadas", label: "Só atrasadas" },
+  { key: "todas", label: "Todas as datas" },
+  { key: "dia", label: "Escolher data" },
+];
+
+const diasAte = (venc: string, ref: Date): number | null => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(venc ?? "");
+  if (!m) return null;
+  const a = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime();
+  const b = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate()).getTime();
+  return Math.round((a - b) / 86400000);
+};
+const terminada = (t: Pick<Task, "status">) => t.status === "concluida" || t.status === "validada";
+
+/** A tarefa passa no filtro de vencimento? `dia` = "dd/mm/aaaa" (filtro "dia"). */
+export function passaFiltroData(t: Pick<Task, "venc" | "status">, f: FiltroData, dia?: string, agora = new Date()): boolean {
+  if (f === "todas") return true;
+  if (f === "dia") return !dia || t.venc === dia;
+  const d = diasAte(t.venc, agora);
+  if (d == null) return false;
+  if (f === "hoje") return d === 0 || (d < 0 && !terminada(t));
+  if (f === "amanha") return d === 1;
+  if (f === "semana") return d >= 0 && d <= 6;
+  return d < 0 && !terminada(t); // atrasadas
+}
+
+/**
+ * Quem criou a tarefa: "sistema" (reposição, encomenda ou log automático) ou o id da pessoa.
+ * As novas trazem o log "criou a tarefa"; nas antigas vale o autor do primeiro registro.
+ */
+export function criadorDaTarefa(t: Pick<Task, "id" | "pedidoId" | "comentarios" | "gestor">): string {
+  if (t.pedidoId || /-enc[pl]-/.test(t.id)) return "sistema";
+  const primeiro = (t.comentarios ?? [])[0];
+  if (primeiro?.author === "sistema") return "sistema";
+  return primeiro?.author || t.gestor || "";
+}
+
+/** Busca por nome da tarefa (sem acento e sem diferença de maiúsculas). */
+export const normalizaBusca = (s: string) => (s || "").toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").trim();

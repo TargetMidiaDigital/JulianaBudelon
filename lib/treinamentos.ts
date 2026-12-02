@@ -214,8 +214,7 @@ const BASE: Guia[] = [
           { rotulo: "A verificar", cor: COR.verificar, texto: "Chegou e ainda não começou." },
           { rotulo: "Em produção", cor: COR.andamento, texto: "Começou a ser feita. Use o botão › no cartão para avançar. Numa encomenda, o pedido na tela Encomendas também vai para “Em produção”." },
           { rotulo: "Atrasada", cor: COR.atrasada, texto: "Colocado pelo sistema quando o prazo passa sem a tarefa ser concluída. Ninguém escolhe à mão." },
-          { rotulo: "Concluída", cor: COR.concluida, texto: "Feita e conferida. O produzido soma no estoque da Fábrica." },
-          { rotulo: "Validada", cor: COR.validada, texto: "Gerente ou Administrador conferiu. Some da visão padrão (botão ✓ mostra)." },
+          { rotulo: "Concluída", cor: COR.concluida, texto: "Feita e conferida (último status). O produzido soma no estoque da Fábrica. Some da visão padrão (botão ✓ mostra)." },
         ],
       },
       {
@@ -259,8 +258,7 @@ const BASE: Guia[] = [
         itens: [
           { rotulo: "A verificar", cor: COR.verificar, texto: "A separar." },
           { rotulo: "Atrasada", cor: COR.atrasada, texto: "Passou da data de entrega sem concluir (automático)." },
-          { rotulo: "Concluída", cor: COR.concluida, texto: "Separado e enviado, com a conferência preenchida." },
-          { rotulo: "Validada", cor: COR.validada, texto: "Conferida pela gestão." },
+          { rotulo: "Concluída", cor: COR.concluida, texto: "Separado e enviado, com a conferência preenchida (último status; some da visão padrão)." },
         ],
       },
       {

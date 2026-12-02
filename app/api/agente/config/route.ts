@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { nivelNaTela, requireEditor, requireSession } from "@/lib/auth-admin";
-import { AGENTE_RECRUTAMENTO, MODELO_RECRUTAMENTO_PADRAO, PDF_ENGINE_PADRAO, PDF_ENGINES, type AgenteConfigPublica, type GrupoResumo } from "@/lib/agente";
+import { AGENTE_RECRUTAMENTO, modeloAtual, PDF_ENGINE_PADRAO, PDF_ENGINES, type AgenteConfigPublica, type GrupoResumo } from "@/lib/agente";
 
 /**
  * Configuração do agente de RECRUTAMENTO (Recrutamento → Agente IA), linha `recrutamento`
@@ -28,7 +28,7 @@ async function ler(sb: NonNullable<ReturnType<typeof getSupabase>>): Promise<Age
   const ids = new Set(grupos.map((g) => g.id));
   return {
     configurado: Boolean((r?.openrouter_token ?? "").trim()),
-    modelo: (r?.openrouter_modelo ?? "").trim() || MODELO_RECRUTAMENTO_PADRAO,
+    modelo: modeloAtual(r?.openrouter_modelo),
     engine: (r?.pdf_engine ?? "").trim() || PDF_ENGINE_PADRAO,
     prompt: (r?.prompt ?? "").trim(),
     ferramentas: Object.fromEntries(Object.entries(ferr).map(([k, v]) => [k, v !== false])),

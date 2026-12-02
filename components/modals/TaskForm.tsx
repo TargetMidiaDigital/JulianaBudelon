@@ -14,7 +14,7 @@ import DatePicker from "../ui/DatePicker";
 import CommentEditor from "../ui/CommentEditor";
 import { PRIO_ORDER, gestorOf, responsaveisDoScope, statusEscolhiveis, useApp } from "../store";
 import { categoriaDaPage, pageSemEtapaDoMeio, pageSemProducao } from "@/lib/tarefas";
-import { corDaCategoria, parseQuantidade } from "@/lib/estoque";
+import { LOCAIS_ESTOQUE, corDaCategoria, corDoLocal, parseQuantidade } from "@/lib/estoque";
 
 /** Tipos de tarefa oferecidos no formulário (a lista pode ser agrupada por tipo). */
 // Por enquanto só "Produção" (é o tipo das tarefas geradas pela Ordem de Serviço); os demais entram quando a operação pedir.
@@ -25,7 +25,7 @@ const hojeBR = () => { const d = new Date(); return `${pad(d.getDate())}/${pad(d
 const horaBR = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
 export default function TaskForm() {
-  const { taskFormOpen, setTaskFormOpen, team, produtos, addTask, taskFormPrefill, setTaskFormPrefill, currentUser, screen, ownScopeOnly, canSeeAll } = useApp();
+  const { taskFormOpen, setTaskFormOpen, team, produtos, addTask, taskFormPrefill, setTaskFormPrefill, currentUser, screen, ownScopeOnly, canSeeAll, lojasRestritas } = useApp();
   const statusOpts = statusEscolhiveis(canSeeAll, pageSemEtapaDoMeio(screen)); // sem "Atrasada"; Expedição sem "Em produção"
   const [titulo, setTitulo] = useState("");
   const [resp, setResp] = useState<string | null>(currentUser.id || null);
@@ -37,6 +37,10 @@ export default function TaskForm() {
   const [venc, setVenc] = useState("");
   const [vencHora, setVencHora] = useState("");
   const [obs, setObs] = useState("");
+  // Expedição: a loja que recebe o envio e os produtos com a quantidade (vira a conferência da tarefa).
+  const exped = screen === "expedicao";
+  const [loja, setLoja] = useState("");
+  const [linhas, setLinhas] = useState<{ produtoId: string; qtd: string }[]>([{ produtoId: "", qtd: "" }]);
   // Popup de confirmação (resumo da tarefa criada) — exibido após criar.
   const [criada, setCriada] = useState<{ titulo: string; respNome: string; respIni?: string; respCor?: string; respFoto?: string } | null>(null);
 
@@ -54,14 +58,18 @@ export default function TaskForm() {
 
   const reset = () => {
     setTitulo(""); setResp(currentUser.id || null); setPrio(null); setTipo(""); setProdutoId(""); setQuantidade("");
-    setStatus("verificar"); setVenc(""); setVencHora(""); setObs("");
+    setStatus("verificar"); setVenc(""); setVencHora(""); setObs(""); setLoja(""); setLinhas([{ produtoId: "", qtd: "" }]);
   };
   const close = () => { setTaskFormOpen(false); reset(); };
   const fecharCriada = () => { setCriada(null); close(); };
 
   const respM = resp ? gestorOf(team, resp) : undefined;
   const produtoSel = produtoId ? produtos.find((p) => p.id === produtoId) : undefined;
-  const valido = !!titulo.trim() && !!resp && !!prio && !!venc;
+  const lojaSel = LOCAIS_ESTOQUE.find((l) => l.id === loja);
+  const linhasOk = linhas.filter((l) => l.produtoId && (parseQuantidade(l.qtd) ?? 0) > 0);
+  // Expedição: nome automático "Expedição - Loja - data" se ficar em branco.
+  const tituloFinal = titulo.trim() || (exped && lojaSel ? `Expedição - ${lojaSel.label} - ${venc || hojeBR()}` : "");
+  const valido = !!tituloFinal && !!resp && !!prio && !!venc && (!exped || (!!loja && linhasOk.length > 0));
 
   const submit = () => {
     if (!valido || !prio || !resp) return;
@@ -70,7 +78,7 @@ export default function TaskForm() {
 
     const t: Task = {
       id: `t-${Date.now()}`,
-      titulo: titulo.trim(),
+      titulo: tituloFinal,
       gestor: resp,
       status,
       prio,
@@ -83,7 +91,11 @@ export default function TaskForm() {
       desc: obs || undefined,
       produtoId: !pageSemProducao(screen) && produtoId ? produtoId : undefined,
       quantidade: !pageSemProducao(screen) && produtoId ? parseQuantidade(quantidade) ?? 0 : undefined,
-      conferencia: !pageSemProducao(screen) && produtoId ? [{ produtoId, pedido: parseQuantidade(quantidade) ?? 0 }] : undefined,
+      conferencia: exped
+        ? linhasOk.map((l) => ({ produtoId: l.produtoId, pedido: parseQuantidade(l.qtd) ?? 0 }))
+        : !pageSemProducao(screen) && produtoId ? [{ produtoId, pedido: parseQuantidade(quantidade) ?? 0 }] : undefined,
+      // Usuário de uma loja só (ex.: Loja Pagani): a tarefa nasce na loja dele.
+      local: exped ? loja : lojasRestritas.length === 1 ? lojasRestritas[0] : undefined,
     };
     addTask(t);
     setCriada({
@@ -112,8 +124,8 @@ export default function TaskForm() {
             </div>
           </div>
           <div className="m-grid-1" style={css("display:grid; grid-template-columns:1fr 1fr; gap:18px 22px;")}>
-          <Field label="Nome" req full>
-            <input value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex: Otimizar campanha de mensagens" style={css(inp)} />
+          <Field label="Nome" req={!exped} full>
+            <input value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder={exped ? (lojaSel ? `Em branco: Expedição - ${lojaSel.label} - data` : "Em branco: Expedição - Loja - data") : "Ex: Otimizar campanha de mensagens"} style={css(inp)} />
           </Field>
           <Field label="Responsável" req>
             {ownScopeOnly ? (
@@ -164,6 +176,61 @@ export default function TaskForm() {
             <Field label="Quantidade">
               <input value={quantidade} onChange={(e) => setQuantidade(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" placeholder="0" disabled={!produtoId} style={{ ...css(inp), opacity: produtoId ? 1 : 0.55 }} />
               <p style={css("margin:5px 0 0; font-size:11.5px; color:#9398A6;")}>Ao concluir a tarefa, soma no estoque da Fábrica.</p>
+            </Field>
+          )}
+          {exped && (
+            <Field label="Loja (destino do envio)" req full>
+              <div style={css("display:flex; gap:6px; flex-wrap:wrap;")}>
+                {LOCAIS_ESTOQUE.filter((l) => l.id !== "fabrica" && (!lojasRestritas.length || lojasRestritas.includes(l.id))).map((l) => {
+                  const on = loja === l.id;
+                  return (
+                    <button key={l.id} type="button" onClick={() => setLoja(l.id)}
+                      style={css(`display:inline-flex; align-items:center; gap:7px; cursor:pointer; font-size:13px; font-weight:700; padding:8px 13px; border-radius:10px; border:1.5px solid ${on ? corDoLocal(l.id) : "#E2E3E9"}; background:${on ? corDoLocal(l.id) + "14" : "#fff"}; color:${on ? "#1B1B28" : "#5B6472"};`)}>
+                      <span style={css(`width:8px; height:8px; border-radius:50%; background:${corDoLocal(l.id)};`)} />{l.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </Field>
+          )}
+          {exped && (
+            <Field label="Produtos e quantidades" req full>
+              <div style={css("border:1px solid #ECEDF1; border-radius:12px; overflow:hidden;")}>
+                {linhas.map((l, i) => {
+                  const p = produtos.find((x) => x.id === l.produtoId);
+                  return (
+                    <div key={i} style={css(`display:flex; align-items:center; gap:8px; padding:8px 10px; ${i ? "border-top:1px solid #F4F5F7;" : ""}`)}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <Menu trigger={(tg) => (
+                          <SelectBox onClick={tg} placeholder={!p}>
+                            {p && <span style={css(`width:8px; height:8px; border-radius:50%; background:${corDaCategoria(p.categoria)};`)} />}
+                            <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p?.nome ?? "Selecionar produto"}</span>
+                          </SelectBox>
+                        )} z={70} width={300} popStyle="max-height:320px; overflow-y:auto;">
+                          {(c) => [...produtos].sort((a, b) => a.nome.localeCompare(b.nome, "pt")).map((x) => (
+                            <MenuItem key={x.id} checked={l.produtoId === x.id} onClick={() => { setLinhas((ls) => ls.map((y, j) => (j === i ? { ...y, produtoId: x.id } : y))); c(); }}>
+                              <span style={css(`width:9px; height:9px; border-radius:50%; background:${corDaCategoria(x.categoria)};`)} /><span style={{ flex: 1 }}>{x.nome}</span><span style={css("font-size:11px; color:#9398A6;")}>{x.categoria}</span>
+                            </MenuItem>
+                          ))}
+                        </Menu>
+                      </div>
+                      <input value={l.qtd} onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, ""); setLinhas((ls) => ls.map((y, j) => (j === i ? { ...y, qtd: v } : y))); }}
+                        inputMode="numeric" placeholder="Qtd." aria-label={`Quantidade ${i + 1}`} style={{ ...css(inp), width: 84, textAlign: "right" }} />
+                      {linhas.length > 1 && (
+                        <button type="button" aria-label="Remover produto" onClick={() => setLinhas((ls) => ls.filter((_, j) => j !== i))}
+                          style={css("flex:none; width:32px; height:32px; border:1px solid #ECEDF1; background:#fff; border-radius:8px; cursor:pointer; color:#9398A6;")}>×</button>
+                      )}
+                    </div>
+                  );
+                })}
+                <div style={css("padding:8px 10px; border-top:1px solid #F4F5F7; display:flex; align-items:center; gap:10px; background:#FAFAFB;")}>
+                  <button type="button" onClick={() => setLinhas((ls) => [...ls, { produtoId: "", qtd: "" }])}
+                    style={css("border:none; background:transparent; cursor:pointer; color:#955C6B; font-size:13px; font-weight:800;")}>+ Adicionar produto</button>
+                  <span style={{ flex: 1 }} />
+                  <span style={css("font-size:12px; color:#7A8090; font-weight:700;")}>{linhasOk.reduce((s, l) => s + (parseQuantidade(l.qtd) ?? 0), 0)} un. a separar</span>
+                </div>
+              </div>
+              <p style={css("margin:5px 0 0; font-size:11.5px; color:#9398A6;")}>Ao concluir, a expedição registra o que foi separado de cada produto (como nas expedições da reposição).</p>
             </Field>
           )}
           <Field label="Tipo">

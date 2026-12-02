@@ -8,7 +8,7 @@ export const AGENTE_RECRUTAMENTO = "recrutamento";
 
 /** Motores de leitura de PDF do OpenRouter (plugin file-parser). */
 export const PDF_ENGINES: { value: string; label: string; custo: string }[] = [
-  { value: "native", label: "Nativo do modelo", custo: "Sem custo extra — cobra como texto normal. Exige um modelo que leia arquivo (ex.: Gemini 2.5 Flash)." },
+  { value: "native", label: "Nativo do modelo", custo: "Sem custo extra — cobra como texto normal. Exige um modelo que leia arquivo (ex.: Gemini 3.5 Flash Lite)." },
   { value: "mistral-ocr", label: "OCR da Mistral", custo: "US$ 2 por 1.000 páginas. Melhor com currículo escaneado ou foto de papel." },
   { value: "cloudflare-ai", label: "Cloudflare", custo: "Grátis. Só funciona bem com PDF de texto real; escaneado volta vazio." },
 ];
@@ -16,14 +16,27 @@ export const PDF_ENGINE_PADRAO = "native";
 
 /** Modelos sugeridos. Todos multimodais: o currículo chega como PDF, mas também como foto do papel. */
 export const MODELOS_RECRUTAMENTO: { id: string; label: string }[] = [
-  { id: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash (recomendado — lê PDF e imagem nativo)" },
-  { id: "google/gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite (mais barato)" },
-  { id: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro (mais criterioso, mais caro)" },
-  { id: "openai/gpt-4o-mini", label: "GPT-4o mini" },
-  { id: "openai/gpt-4o", label: "GPT-4o" },
-  { id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4" },
+  { id: "google/gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite (recomendado — lê PDF e imagem nativo)" },
+  { id: "google/gemini-3.1-flash-lite", label: "Gemini 3.1 Flash Lite (mais barato)" },
+  { id: "google/gemini-3.5-flash", label: "Gemini 3.5 Flash (mais criterioso, mais caro)" },
+  { id: "openai/gpt-5-mini", label: "GPT-5 mini" },
+  { id: "anthropic/claude-haiku-5.5", label: "Claude Haiku 5.5" },
 ];
-export const MODELO_RECRUTAMENTO_PADRAO = "google/gemini-2.5-flash";
+export const MODELO_RECRUTAMENTO_PADRAO = "google/gemini-3.5-flash-lite";
+
+/**
+ * Modelos que o OpenRouter tirou do ar ("no provider serves this model anymore") → substituto
+ * equivalente. Uma configuração salva com um deles continua funcionando sem precisar trocar à mão.
+ */
+const MODELOS_DESCONTINUADOS: Record<string, string> = {
+  "google/gemini-2.5-flash": "google/gemini-3.5-flash-lite",
+  "google/gemini-2.5-pro": "google/gemini-3.5-flash",
+  "anthropic/claude-sonnet-4": "anthropic/claude-sonnet-5",
+};
+export const modeloAtual = (m: string | null | undefined): string => {
+  const id = (m ?? "").trim() || MODELO_RECRUTAMENTO_PADRAO;
+  return MODELOS_DESCONTINUADOS[id] ?? id;
+};
 
 /** Interruptores da aba Ferramentas. Chave ausente = ligado. */
 export const FERRAMENTAS_RECRUTAMENTO: { key: string; nome: string; descricao: string }[] = [

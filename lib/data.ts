@@ -25,6 +25,8 @@ export type AppData = {
   workspace: Workspace;
   acessos: Record<string, Record<string, NivelAcesso>>;
   escopoProprio: Record<string, boolean>;
+  /** Cargo restrito a lojas (ids): só vê as tarefas dessas lojas. Sem entrada = todas. */
+  lojasDoCargo?: Record<string, string[]>;
   /** Cargos cadastrados (Configurações → Acessos → Cargos). */
   cargos: CargoDef[];
 };
@@ -95,7 +97,8 @@ export function taskDe(t: TarefaRow): Task {
   const vn = fmtBR(t.vence_em);
   return {
     id: t.id, titulo: t.nome, gestor: t.responsavel ?? "",
-    status: t.status as TaskStatus, prio: t.urgencia as Prioridade,
+    // "validada" não existe mais nas tarefas: as antigas valem como concluídas.
+    status: (t.status === "validada" ? "concluida" : t.status) as TaskStatus, prio: t.urgencia as Prioridade,
     tipo: t.tipo ?? undefined, categoria: t.categoria ?? "operacional", parentId: t.parent_id ?? undefined, pedidoId: t.pedido_id ?? undefined, produtoId: t.produto_id ?? undefined, quantidade: t.quantidade ?? undefined, local: t.local ?? undefined, conferencia: parseConferencia(t.conferencia),
     criada: cr.date ?? "", criadaHora: cr.hora,
     atualizada: at.date, atualizadaHora: at.hora,
@@ -204,7 +207,7 @@ export async function getData(sb: SupabaseClient): Promise<AppData> {
     sb.from("grupo_interno").select("*").order("created_at", { ascending: true }),
     sb.from("workspace").select("nome, logo, vagas_pagina").eq("id", 1).maybeSingle(),
     sb.from("cargo_acesso").select("cargo, page, permitido, pode_editar"),
-    sb.from("cargo_permissao").select("cargo, escopo_proprio"),
+    sb.from("cargo_permissao").select("*"), // inclui `lojas` quando a migração 0040 já rodou
     sb.from("produto").select("*").order("nome", { ascending: true }).limit(5000),
     sb.from("pedido").select("*").order("criada", { ascending: false }).limit(5000),
     lerCargos(sb),
@@ -219,7 +222,11 @@ export async function getData(sb: SupabaseClient): Promise<AppData> {
     (acessos[r.cargo] ??= {})[r.page] = r.permitido === false ? "nenhum" : r.pode_editar === false ? "ver" : "editar";
   }
   const escopoProprio: Record<string, boolean> = {};
-  for (const r of (cp.data ?? []) as { cargo: string; escopo_proprio: boolean }[]) escopoProprio[r.cargo] = !!r.escopo_proprio;
+  const lojasDoCargo: Record<string, string[]> = {};
+  for (const r of (cp.data ?? []) as { cargo: string; escopo_proprio: boolean; lojas?: string[] | null }[]) {
+    escopoProprio[r.cargo] = !!r.escopo_proprio;
+    if (Array.isArray(r.lojas) && r.lojas.length) lojasDoCargo[r.cargo] = r.lojas;
+  }
 
   const w = ws.data as { nome?: string | null; logo?: string | null; vagas_pagina?: unknown } | null;
   return {
@@ -233,7 +240,7 @@ export async function getData(sb: SupabaseClient): Promise<AppData> {
     linkbio: linkbioDe(w?.vagas_pagina),
     gruposInternos: ((gr.data ?? []) as GrupoRow[]).map(grupoDe),
     workspace: { nome: w?.nome || "Ju Budelon", logo: w?.logo ?? null },
-    acessos, escopoProprio, cargos,
+    acessos, escopoProprio, lojasDoCargo, cargos,
   };
 }
 
@@ -246,9 +253,12 @@ export async function getData(sb: SupabaseClient): Promise<AppData> {
 export function scopeData(data: AppData, cargo: string, userId: string): AppData {
   if (isCargoFull(cargo, data.cargos)) return data;
   const own = data.escopoProprio[cargo] ?? DEFAULT_ESCOPO[cargo] ?? false;
+  // Cargo de loja (ex.: "Loja Pagani"): só as tarefas daquelas lojas.
+  const lojas = data.lojasDoCargo?.[cargo] ?? [];
+  const daLoja = (t: { local?: string }) => !lojas.length || (!!t.local && lojas.includes(t.local));
   return {
     ...data,
-    tasks: own ? data.tasks.filter((t) => t.gestor === userId) : data.tasks,
+    tasks: data.tasks.filter((t) => daLoja(t) && (!own || t.gestor === userId)),
     gruposInternos: data.gruposInternos.filter((g) => g.visivelCargos.includes(cargo)),
   };
 }

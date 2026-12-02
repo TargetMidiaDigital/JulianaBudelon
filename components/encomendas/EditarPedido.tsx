@@ -7,7 +7,7 @@ import { brl } from "@/lib/format";
 import { Svg } from "../ui/Svg";
 import Hoverable from "../ui/Hoverable";
 import { useFecharComEsc } from "../ui/useFecharComEsc";
-import { dataBR, itensDoPedido, numeroPedido, resumoItens, useEncomendas, type Lead, type LogPedido, type PedidoEncomenda } from "@/lib/encomendas";
+import { antesDasTarefas, dataBR, itensDoPedido, numeroPedido, resumoItens, useEncomendas, type Lead, type LogPedido, type PedidoEncomenda } from "@/lib/encomendas";
 
 /**
  * CRM de Encomendas: editar e excluir pedido, com histórico (quem fez o quê e quando).
@@ -128,7 +128,7 @@ export function ExcluirPedidoModal({ pedido, usuario, onClose, onExcluido }: { p
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
-  const confirmado = pedido.status !== "Verificar pagamento";
+  const confirmado = !antesDasTarefas(pedido.status);
   const excluir = async () => {
     if (motivo.trim().length < 3) { setErro("Informe o motivo da exclusão."); return; }
     setErro(null); setSalvando(true);

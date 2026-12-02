@@ -64,6 +64,13 @@ async function escopoProprio(sb: NonNullable<ReturnType<typeof getSupabase>>, ca
   return !!(data as { escopo_proprio?: boolean } | null)?.escopo_proprio;
 }
 
+/** Lojas a que o cargo está restrito (coluna `lojas`, migração 0040). [] = todas. */
+async function lojasDoCargo(sb: NonNullable<ReturnType<typeof getSupabase>>, cargo: string): Promise<string[]> {
+  const { data } = await sb.from("cargo_permissao").select("*").eq("cargo", cargo).maybeSingle();
+  const ls = (data as { lojas?: string[] | null } | null)?.lojas;
+  return Array.isArray(ls) ? ls : [];
+}
+
 /** Linha atual (responsável + categoria) — decide a tela da permissão e o escopo próprio. */
 async function linhaAtual(sb: NonNullable<ReturnType<typeof getSupabase>>, id: string) {
   const { data } = await sb.from("tarefas").select("id, nome, status, responsavel, categoria, produto_id, quantidade, local, pedido_id, conferencia").eq("id", id).maybeSingle();
@@ -88,6 +95,10 @@ export async function POST(req: Request) {
   if (!sess.ok) return NextResponse.json({ error: sess.error }, { status: sess.status });
   const recusaStatus = validarStatusManual(task.status, sess.acessoTotal) ?? (semEtapaDoMeio(task) && task.status === "em andamento" ? 'Expedição e Lojas não usam o status "Em produção".' : null);
   if (recusaStatus) return NextResponse.json({ error: recusaStatus }, { status: 403 });
+  if (!sess.acessoTotal) {
+    const lojas = await lojasDoCargo(sb, sess.cargo);
+    if (lojas.length && (!task.local || !lojas.includes(task.local))) return NextResponse.json({ error: "Este cargo só cria tarefas da própria loja." }, { status: 403 });
+  }
   if (!sess.acessoTotal && task.gestor && task.gestor !== sess.userId) {
     return NextResponse.json({ error: "Sem permissão para atribuir a outra pessoa." }, { status: 403 });
   }
@@ -117,6 +128,8 @@ export async function PATCH(req: Request) {
   // suas, e sem acesso total ninguém passa a tarefa para outra pessoa.
   if (!sess.acessoTotal) {
     if (atual.responsavel !== sess.userId && (await escopoProprio(sb, sess.cargo))) return NextResponse.json({ error: "Sem permissão nesta tarefa." }, { status: 403 });
+    const lojas = await lojasDoCargo(sb, sess.cargo);
+    if (lojas.length && (!atual.local || !lojas.includes(atual.local) || (patch && "local" in patch && patch.local && !lojas.includes(patch.local)))) return NextResponse.json({ error: "Esta tarefa é de outra loja." }, { status: 403 });
     if (patch && "gestor" in patch && (patch.gestor || null) !== (atual.responsavel ?? null) && patch.gestor !== sess.userId) return NextResponse.json({ error: "Sem permissão para alterar o responsável." }, { status: 403 });
   }
 

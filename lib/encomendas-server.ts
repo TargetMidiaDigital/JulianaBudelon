@@ -5,7 +5,7 @@ import { carregarLojasOperacao } from "./lojas-server";
 import { parseConferencia } from "./conferencia";
 import { fmtNowBR } from "./format";
 import {
-  CONFIG_PADRAO, CORES_DESTAQUE, DIAS, LEAD_STATUS, PEDIDO_STATUS, ordemPedido, VITRINE_PADRAO, categoriaAtiva, confirmaPagamento, efeitoEstoque, itensDoPedido, localDaUnidade, montarPedidoNovo, quantidadesPorEstoque, tarefasDaEncomenda, validarConfig, validarNovoPedido, vitrineDe,
+  CONFIG_PADRAO, CORES_DESTAQUE, DIAS, antesDasTarefas, LEAD_STATUS, PEDIDO_STATUS, ordemPedido, VITRINE_PADRAO, categoriaAtiva, confirmaPagamento, efeitoEstoque, itensDoPedido, localDaUnidade, montarPedidoNovo, quantidadesPorEstoque, tarefasDaEncomenda, validarConfig, validarNovoPedido, vitrineDe,
   idAcompanhamentoValido, montarAcompanhamento, aplicarEdicaoPedido, podeExcluirPedido, type EdicaoPedido, type LogPedido, MAX_ANTECEDENCIA_HORAS, limparHorarios, retiradaDasLojas, type LojaCadastro, type DiaKey, type JanelaDia,
   type Acompanhamento, type Categoria, type ItemPedido, type Compromisso, type ConfigEncomendas, type Lead, type NovoPedido, type PedidoEncomenda, type PedidoStatus, type ProdutoEncomenda, type Vitrine,
 } from "./encomendas-base";
@@ -321,7 +321,7 @@ async function avancarPedido(sb: SB, pedidoId: string | null, para: PedidoStatus
   if (!pedidoId) return;
   const { data: ped } = await sb.from("enc_pedido").select("status").eq("id", pedidoId).maybeSingle();
   const st = (ped as { status: PedidoStatus } | null)?.status;
-  if (!st || st === "Verificar pagamento" || ordemPedido(st) >= ordemPedido(para)) return;
+  if (!st || antesDasTarefas(st) || ordemPedido(st) >= ordemPedido(para)) return;
   const erro = await mudarStatusPedido(sb, pedidoId, para, "sistema");
   if (erro) console.error(`[encomendas] falha ao mover pedido para ${para}:`, erro);
 }
@@ -443,7 +443,7 @@ export async function editarPedido(sb: SB, id: string, e: EdicaoPedido, usuarioI
   const { error } = await sb.from("enc_pedido").update({
     itens: n.itens, produto_id: n.produtoId, produto_nome: n.produtoNome, quantidade: n.quantidade, mensagem: null,
     unidade_id: n.unidadeId ?? null, unidade_nome: n.unidadeNome ?? null, data: n.data, hora: n.hora, subtotal: n.subtotal, taxa: n.taxa, total: n.total,
-  }).eq("id", id).eq("status", "Verificar pagamento");
+  }).eq("id", id).in("status", ["Verificar pagamento", "Pagamento confirmado"]);
   if (error) return error.message;
   const falha = await registrarLogPedido(sb, { pedidoId: id, contatoId: p.leadId, acao: "editou", detalhe: r.mudancas.join("; "), usuarioId });
   if (falha) console.error("[encomendas] pedido editado, mas o histórico falhou:", falha);

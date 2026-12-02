@@ -215,7 +215,7 @@ function LLMSub({ cfg, onSave, ro }: { cfg: AgenteConfigPublica; onSave: (b: Rec
                 <MenuItem key={m.id} checked={m.id === modelo} onClick={() => { setModelo(m.id); close(); }}><span style={{ flex: 1, fontWeight: 600 }}>{m.label}</span></MenuItem>
               ))}
             </Menu>
-            <input value={modelo} readOnly={ro} onChange={(e) => setModelo(e.target.value)} placeholder="ex.: google/gemini-2.5-flash" style={{ ...inp, marginTop: 8, fontFamily: "ui-monospace,SFMono-Regular,Menlo,monospace", fontSize: 12.5 }} />
+            <input value={modelo} readOnly={ro} onChange={(e) => setModelo(e.target.value)} placeholder="ex.: google/gemini-3.5-flash-lite" style={{ ...inp, marginTop: 8, fontFamily: "ui-monospace,SFMono-Regular,Menlo,monospace", fontSize: 12.5 }} />
             <p style={{ ...nota, marginTop: 6 }}>Precisa ser multimodal e aceitar saída em JSON: o currículo chega como PDF, mas também como foto do papel. <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer" style={css(`color:${BRAND}; font-weight:700;`)}>Ver modelos</a>.</p>
           </div>
           <div>

@@ -17,7 +17,7 @@ export async function PATCH(req: Request) {
   const adm = await requireAdmin(req, sb);
   if (!adm.ok) return NextResponse.json({ error: adm.error }, { status: adm.status });
 
-  const body = (await req.json().catch(() => ({}))) as { acessos?: Record<string, Record<string, NivelAcesso>>; escopoProprio?: Record<string, boolean> };
+  const body = (await req.json().catch(() => ({}))) as { acessos?: Record<string, Record<string, NivelAcesso>>; escopoProprio?: Record<string, boolean>; lojasDoCargo?: Record<string, string[]> };
 
   const nomes = (await lerCargos(sb)).map((c) => c.nome);
   const rows: { cargo: string; page: string; permitido: boolean; pode_editar: boolean }[] = [];
@@ -39,6 +39,14 @@ export async function PATCH(req: Request) {
   if (escopos.length) {
     const { error } = await sb.from("cargo_permissao").upsert(escopos, { onConflict: "cargo" });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  // Lojas por cargo (coluna `lojas`, migração 0040): [] = todas.
+  const lojas = Object.entries(body.lojasDoCargo ?? {})
+    .filter(([cargo]) => nomes.includes(cargo) && cargo !== "Administrador")
+    .map(([cargo, ls]) => ({ cargo, lojas: (Array.isArray(ls) ? ls : []).filter((x) => typeof x === "string" && /^[\w-]{1,40}$/.test(x)).slice(0, 20) }));
+  for (const l of lojas) {
+    const { error } = await sb.from("cargo_permissao").upsert(l, { onConflict: "cargo" });
+    if (error) return NextResponse.json({ error: /lojas/.test(error.message) ? "Falta rodar a migração 0040 (lojas por cargo) no banco." : error.message }, { status: 500 });
   }
   return NextResponse.json({ persisted: true });
 }

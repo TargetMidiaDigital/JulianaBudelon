@@ -28,6 +28,7 @@ export type Db = {
   workspace: Workspace;
   acessos: Record<string, Record<string, NivelAcesso>>;
   escopoProprio: Record<string, boolean>;
+  lojasDoCargo?: Record<string, string[]>;
   /** Cargos cadastrados (Configurações → Acessos → Cargos). */
   cargos: CargoDef[];
 };

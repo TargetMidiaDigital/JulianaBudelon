@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { seedUnidades } from "./seed";
 import {
   aplicarEdicaoPedido, podeExcluirPedido, type EdicaoPedido, type LogPedido,
-  CATEGORIAS_NATAL, CATEGORIA_PADRAO, CONFIG_PADRAO, PRODUTOS_NATAL, PRODUTOS_PADRAO, isoDia, montarAcompanhamento, montarPedidoNovo, numeroPedido, ordemPedido, retiradaDasLojas, validarNovoPedido, vitrineDe,
+  CATEGORIAS_NATAL, CATEGORIA_PADRAO, CONFIG_PADRAO, PRODUTOS_NATAL, PRODUTOS_PADRAO, antesDasTarefas, isoDia, montarAcompanhamento, montarPedidoNovo, numeroPedido, ordemPedido, retiradaDasLojas, validarNovoPedido, vitrineDe,
   type LojaCadastro,
   type Acompanhamento,
   type Categoria, type Compromisso, type ConfigEncomendas, type Lead, type LeadStatus, type NovoPedido, type PedidoEncomenda, type PedidoStatus, type ProdutoEncomenda, type ResponsavelLead, type TipoEntrega,
@@ -222,7 +222,7 @@ export function avancarPedidoPelaTarefa(t: { id: string; desc?: string; categori
   const id = (loja ? /-encl-(.+)$/ : /-encp-(.+)$/).exec(t.id)?.[1];
   const num = /Encomenda #([0-9A-Z]{8})\b/.exec(t.desc ?? "")?.[1];
   const p = carregar().pedidos.find((x) => (id ? x.id === id : !!num && numeroPedido(x.id) === num));
-  if (!p || p.status === "Verificar pagamento" || ordemPedido(p.status) >= ordemPedido(para)) return;
+  if (!p || antesDasTarefas(p.status) || ordemPedido(p.status) >= ordemPedido(para)) return;
   // No demo a baixa do estoque da loja é feita pelo app (tarefa Entregue): marca para não repetir.
   muda((e) => ({ pedidos: e.pedidos.map((x) => (x.id === p.id ? { ...x, status: para, ...(para === "Entregue" ? { estoqueBaixado: true } : {}) } : x)) }));
 }

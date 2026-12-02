@@ -10,6 +10,7 @@ import { rotuloEncomenda, tarefasDaPage } from "@/lib/tarefas";
 import { isoDia, itensDoPedido, linkWhatsapp, numeroPedido, resumoItens, useEncomendas, type ItemPedido, type Lead, type PedidoEncomenda } from "@/lib/encomendas";
 import { proximoStatusTarefa, statusEscolhiveis, useApp } from "../store";
 import { Foto } from "../encomendas/FunilEncomenda";
+import EstoqueEncomendasLoja from "../encomendas/EstoqueEncomendasLoja";
 import { LinkWhatsapp } from "../ui/BotaoWhatsapp";
 import { Svg } from "../ui/Svg";
 import Hoverable from "../ui/Hoverable";
@@ -30,6 +31,7 @@ const DIA_SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta",
 /** Situação do pedido na produção, do ponto de vista da loja. */
 const NA_PRODUCAO: Record<string, { texto: string; cor: string }> = {
   "Verificar pagamento": { texto: "Aguardando pagamento", cor: "#A16207" },
+  "Pagamento confirmado": { texto: "Pago, aguardando confirmar com o cliente", cor: "#15803D" },
   "Confirmado com o cliente": { texto: "Aguardando a produção", cor: "#0369A1" },
   "Em produção": { texto: "Sendo feita na produção", cor: "#C2410C" },
   "Pronto para retirada": { texto: "Na loja, esperando o cliente", cor: "#7C3AED" },
@@ -39,13 +41,16 @@ const NA_PRODUCAO: Record<string, { texto: string; cor: string }> = {
 type Item = { t: Task; p?: PedidoEncomenda; lead?: Lead; iso: string; hora: string; qtd?: number; produto: string; itens?: ItemPedido[]; foto: string | null; cliente: string; numero?: string };
 
 export default function LojaEncomendas() {
-  const { tasks, updateTask, setTaskDetailOpen, canEditPage, canSeeAll, workspace } = useApp();
+  const { tasks, updateTask, setTaskDetailOpen, canEditPage, canSeeAll, workspace, lojasRestritas } = useApp();
   const { pedidos, leads, produtos, produtoDe, unidadeDe, carregado, erroCarga } = useEncomendas();
   const mobile = useIsMobile();
   const editavel = canEditPage("lojas-encomendas");
   const opcoes = statusEscolhiveis(canSeeAll, false); // A verificar → Recebido → Entregue (→ Validado)
-  const [aba, setAba] = useState<"pendentes" | "concluidas">("pendentes");
-  const [loja, setLoja] = useState<string>("");
+  const [aba, setAba] = useState<"pendentes" | "concluidas" | "estoque">("pendentes");
+  const [lojaEscolhida, setLoja] = useState<string>("");
+  // Usuário de uma loja só (ex.: Loja Pagani): a tela fica fixa nela.
+  const lojaFixa = lojasRestritas.length === 1 ? lojasRestritas[0] : "";
+  const loja = lojaFixa || lojaEscolhida;
   const [busca, setBusca] = useState("");
 
   const hoje = isoDia(new Date());
@@ -220,10 +225,11 @@ export default function LojaEncomendas() {
         <div style={css("display:flex; gap:8px; overflow-x:auto; scrollbar-width:none;")}>
           {chip(aba === "pendentes", () => setAba("pendentes"), <>Para entregar <span style={css("color:#9398A6;")}>{pendentes.length}</span></>)}
           {chip(aba === "concluidas", () => setAba("concluidas"), <>Entregues <span style={css("color:#9398A6;")}>{concluidas.length}</span></>, "#1B7F4D")}
+          {chip(aba === "estoque", () => setAba("estoque"), <>Estoque × encomendas</>, "#7C3AED")}
         </div>
         <span style={{ flex: 1 }} />
         {/* Mesmo filtro da Ordem de Serviço: botão com menu, destacado quando há uma unidade escolhida. */}
-        <Menu align="right" width={230} trigger={(toggle) => (
+        {!lojaFixa && <Menu align="right" width={230} trigger={(toggle) => (
           <Hoverable as="button" onClick={toggle} s={css(`display:inline-flex; align-items:center; gap:8px; background:${loja ? "#FDF1F4" : "#fff"}; border:1px solid ${loja ? ACCENT : "#E2E3E9"}; color:${loja ? ACCENT : "#3A3F4C"}; cursor:pointer; font-size:13px; font-weight:700; padding:8px 14px; border-radius:10px;`)} hover={loja ? undefined : "background:#FAFAFB"}>
             {loja
               ? <span style={css(`width:9px; height:9px; border-radius:50%; background:${corDoLocal(loja)};`)} />
@@ -243,7 +249,7 @@ export default function LojaEncomendas() {
               ))}
             </>
           )}
-        </Menu>
+        </Menu>}
       </div>
 
       {erroCarga && <div style={css("margin:8px 0; padding:10px 14px; border-radius:10px; background:#FDECEC; color:#CC3338; font-size:13px; font-weight:600;")}>Não foi possível carregar as fotos e os dados dos pedidos: {erroCarga}</div>}
@@ -259,6 +265,7 @@ export default function LojaEncomendas() {
           {grade(g.itens)}
         </section>
       )))}
+      {aba === "estoque" && <EstoqueEncomendasLoja loja={loja} />}
       {aba === "concluidas" && (concluidas.length === 0 ? vazio("Nenhuma encomenda entregue") : <div style={css("margin-top:18px;")}>{grade(concluidas)}</div>)}
     </div>
   );

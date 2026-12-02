@@ -12,6 +12,7 @@ import { Avatar } from "../ui/bits";
 import { Svg } from "../ui/Svg";
 import Hoverable from "../ui/Hoverable";
 import Menu, { MenuItem } from "../ui/Menu";
+import { LOCAIS_ESTOQUE } from "@/lib/estoque";
 import EditableTitle from "../ui/EditableTitle";
 import ConfirmModal from "../ui/ConfirmModal";
 import { useApp } from "../store";
@@ -904,8 +905,11 @@ function AcessosComCargos() {
 /** Aba Acessos: matriz cargo × tela com 3 níveis (Sem acesso / Visualizar /
  *  Editar) + escopo "ver só o que é dele" por cargo. Administrador é total. */
 function AcessosTab() {
-  const { acessos, setAcessos, escopoProprio, setEscopoProprio, cargos } = useApp();
+  const { acessos, setAcessos, escopoProprio, setEscopoProprio, cargos, lojasDoCargo, setLojasDoCargo } = useApp();
   const CARGOS = cargos.map((c) => c.nome);
+  // Lojas a que cada cargo fica restrito (ex.: "Loja Pagani" só vê as tarefas da Pagani). [] = todas.
+  const [lojasSel, setLojasSel] = useState<Record<string, string[]>>(() => ({ ...lojasDoCargo }));
+  const alternaLoja = (cargo: string, id: string) => { setMsg(null); setLojasSel((m) => { const cur = m[cargo] ?? []; return { ...m, [cargo]: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] }; }); };
 
   // Estado inicial dos níveis: o que já estiver salvo tem prioridade; senão o padrão de código.
   const [map, setMap] = useState<Record<string, Record<string, NivelAcesso>>>(() => {
@@ -949,6 +953,7 @@ function AcessosTab() {
     }
     setAcessos(nextAcessos);
     setEscopoProprio(Object.fromEntries(CARGOS.filter((c) => c !== "Administrador").map((c) => [c, !!escopo[c]])));
+    setLojasDoCargo(Object.fromEntries(CARGOS.filter((c) => c !== "Administrador").map((c) => [c, lojasSel[c] ?? []])));
     setMsg({ ok: true, texto: "Permissões salvas." });
   };
 
@@ -1076,6 +1081,33 @@ function AcessosTab() {
                     onChange={() => toggleEscopo(c)}
                     style={css(`width:17px; height:17px; cursor:${admin ? "not-allowed" : "pointer"}; accent-color:${corDoCargo(c)}; ${admin ? "opacity:.5;" : ""}`)}
                   />
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Lojas: restringe o cargo às tarefas de algumas lojas (ex.: usuário da loja Pagani). */}
+          <div style={css(`${GRID} margin-top:6px; padding-top:12px; border-top:1px solid #ECEDF1;`)}>
+            <div style={css("font-size:13px; font-weight:700; color:#3A3F4C;")}>
+              Lojas
+              <div style={css("font-size:11.5px; font-weight:500; color:#9398A6; margin-top:2px;")}>Restringe o cargo às tarefas e encomendas das lojas marcadas. Nenhuma marcada = todas.</div>
+            </div>
+            {CARGOS.map((c) => {
+              const admin = c === "Administrador";
+              const sel = lojasSel[c] ?? [];
+              return (
+                <div key={c} style={css("display:flex; justify-content:center; padding:6px 4px;")}>
+                  {admin ? <span style={css("font-size:11.5px; color:#B6BAC4;")}>Todas</span> : (
+                    <Menu width={220} trigger={(tg) => (
+                      <Hoverable as="button" type="button" onClick={tg} s={css(`border:1px solid ${sel.length ? corDoCargo(c) : "#E2E3E9"}; background:${sel.length ? corDoCargo(c) + "14" : "#fff"}; color:${sel.length ? "#1B1B28" : "#7A8090"}; cursor:pointer; font-size:11.5px; font-weight:700; padding:5px 8px; border-radius:8px; max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;`)} hover="filter:brightness(0.97)">
+                        {sel.length === 0 ? "Todas" : sel.length === 1 ? (LOCAIS_ESTOQUE.find((l) => l.id === sel[0])?.label ?? sel[0]) : `${sel.length} lojas`}
+                      </Hoverable>
+                    )}>
+                      {() => LOCAIS_ESTOQUE.map((l) => (
+                        <MenuItem key={l.id} checked={sel.includes(l.id)} onClick={() => alternaLoja(c, l.id)}><span style={{ flex: 1 }}>{l.label}</span></MenuItem>
+                      ))}
+                    </Menu>
+                  )}
                 </div>
               );
             })}

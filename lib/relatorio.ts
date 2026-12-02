@@ -2,7 +2,7 @@ import type { Pedido, Produto, Task } from "./types";
 import { CATEGORIAS_ESTOQUE, LOCAIS_ESTOQUE } from "./estoque";
 import { itemQtd } from "./pedido";
 import { linhasDaTarefa } from "./conferencia";
-import { ehExpedicao, ehProducao, ehUnidade } from "./tarefas";
+import { ehEncomendaLoja, ehExpedicao, ehProducao, ehUnidade, origemProducao } from "./tarefas";
 import { qtdDoEstoque } from "./necessidade";
 
 /**
@@ -79,7 +79,12 @@ export type SomaEtapa = { v: number; pend: number; n: number } | null; // null =
 export type LinhaProducao = {
   produtoId: string; produto: string; categoria: string; local: string; unidade: string;
   pedido: number; doEstoque: number; produzido: SomaEtapa; separado: SomaEtapa; recebido: SomaEtapa; reposicoes: number;
+  /** De onde vem a linha: reposição (Lista de Reposição) ou encomenda de cliente (não passa por expedição). */
+  origem: "reposicao" | "encomenda";
 };
+
+/** O que entra no relatório: só reposições (padrão), reposições + encomendas ou só encomendas. */
+export type OrigemRelatorio = "reposicao" | "ambos" | "encomenda";
 
 /** "dd/mm/aaaa" → "aaaa-mm-dd" (vazio se inválida). */
 export const isoDeBR = (s?: string) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s ?? ""); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; };
@@ -88,23 +93,48 @@ export const isoDeBR = (s?: string) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/
  * Junta as reposições com ENTREGA no período (de/até em aaaa-mm-dd, inclusive) e soma, por loja ×
  * produto, o pedido e o que cada etapa registrou. `locais`/`produtoId` vazios = todos.
  */
-export function relatorioProducao(x: { pedidos: Pedido[]; tasks: Task[]; produtos: Produto[]; de: string; ate: string; locais: string[]; produtoId: string }): { linhas: LinhaProducao[]; reposicoes: Pedido[] } {
-  const reposicoes = x.pedidos.filter((p) => { const d = isoDeBR(p.entrega); return !!d && d >= x.de && d <= x.ate; });
+export function relatorioProducao(x: { pedidos: Pedido[]; tasks: Task[]; produtos: Produto[]; de: string; ate: string; locais: string[]; produtoId: string; origem?: OrigemRelatorio }): { linhas: LinhaProducao[]; reposicoes: Pedido[]; encomendas: number } {
+  const origem = x.origem ?? "reposicao";
+  const reposicoes = origem === "encomenda" ? [] : x.pedidos.filter((p) => { const d = isoDeBR(p.entrega); return !!d && d >= x.de && d <= x.ate; });
   const mapa = new Map<string, LinhaProducao>();
   const somar = (a: SomaEtapa, v: number | null | undefined): SomaEtapa => (v === null ? a : { v: (a?.v ?? 0) + (v ?? 0), pend: (a?.pend ?? 0) + (v === undefined ? 1 : 0), n: (a?.n ?? 0) + 1 });
   for (const rp of reposicoes) {
     for (const l of relatorioDaOrdem(rp, x.tasks, x.produtos)) {
       if (x.locais.length && !x.locais.includes(l.local)) continue;
       if (x.produtoId && l.produtoId !== x.produtoId) continue;
-      const k = `${l.local}|${l.produtoId}`;
-      const a = mapa.get(k) ?? { produtoId: l.produtoId, produto: l.produto, categoria: l.categoria, local: l.local, unidade: l.unidade, pedido: 0, doEstoque: 0, produzido: null, separado: null, recebido: null, reposicoes: 0 };
+      const k = `rep|${l.local}|${l.produtoId}`;
+      const a = mapa.get(k) ?? { produtoId: l.produtoId, produto: l.produto, categoria: l.categoria, local: l.local, unidade: l.unidade, pedido: 0, doEstoque: 0, produzido: null, separado: null, recebido: null, reposicoes: 0, origem: "reposicao" as const };
       mapa.set(k, { ...a, pedido: a.pedido + l.pedido, doEstoque: a.doEstoque + (l.doEstoque ?? 0), produzido: somar(a.produzido, l.produzido), separado: somar(a.separado, l.separado), recebido: somar(a.recebido, l.recebido), reposicoes: a.reposicoes + 1 });
+    }
+  }
+  // Encomendas de clientes: tarefa de Produção com VENCIMENTO no período (pedido × produzido) e a
+  // tarefa da loja (recebido). Não passam por expedição.
+  let encomendas = 0;
+  if (origem !== "reposicao") {
+    const prods = x.tasks.filter((t) => ehProducao(t) && origemProducao(t) === "encomenda" && (() => { const d = isoDeBR(t.venc); return !!d && d >= x.de && d <= x.ate; })());
+    for (const t of prods) {
+      const local = t.local ?? "";
+      if (x.locais.length && !x.locais.includes(local)) continue;
+      const pedidoId = /-encp-(.+)$/.exec(t.id)?.[1];
+      const loja = pedidoId ? x.tasks.find((y) => ehEncomendaLoja(y) && y.id.endsWith(`-encl-${pedidoId}`)) : undefined;
+      let conta = false;
+      for (const l of linhasDaTarefa(t)) {
+        if (x.produtoId && l.produtoId !== x.produtoId) continue;
+        conta = true;
+        const p = x.produtos.find((y) => y.id === l.produtoId);
+        const rec = loja ? linhasDaTarefa(loja).filter((y) => y.produtoId === l.produtoId) : [];
+        const recebido = !rec.length ? undefined : rec.some((y) => y.feito == null) ? undefined : rec.reduce((s, y) => s + (y.feito ?? 0), 0);
+        const k = `enc|${local}|${l.produtoId}`;
+        const a = mapa.get(k) ?? { produtoId: l.produtoId, produto: p?.nome ?? "Produto removido", categoria: p?.categoria ?? "", local, unidade: LOCAIS_ESTOQUE.find((y) => y.id === local)?.label ?? local, pedido: 0, doEstoque: 0, produzido: null, separado: null, recebido: null, reposicoes: 0, origem: "encomenda" as const };
+        mapa.set(k, { ...a, pedido: a.pedido + l.pedido, produzido: somar(a.produzido, l.feito ?? undefined), recebido: somar(a.recebido, recebido), reposicoes: a.reposicoes + 1 });
+      }
+      if (conta) encomendas++;
     }
   }
   const ordemCat = (c: string) => { const i = CATEGORIAS_ESTOQUE.findIndex((y) => y.v === c); return i < 0 ? 999 : i; };
   const ordemLocal = (id: string) => LOCAIS_ESTOQUE.findIndex((l) => l.id === id);
-  const linhas = [...mapa.values()].sort((a, b) => ordemLocal(a.local) - ordemLocal(b.local) || ordemCat(a.categoria) - ordemCat(b.categoria) || a.produto.localeCompare(b.produto, "pt"));
-  return { linhas, reposicoes };
+  const linhas = [...mapa.values()].sort((a, b) => ordemLocal(a.local) - ordemLocal(b.local) || (a.origem === b.origem ? 0 : a.origem === "reposicao" ? -1 : 1) || ordemCat(a.categoria) - ordemCat(b.categoria) || a.produto.localeCompare(b.produto, "pt"));
+  return { linhas, reposicoes, encomendas };
 }
 
 /** Divergências da linha somada — só nas etapas já registradas por inteiro (sem pendência). */

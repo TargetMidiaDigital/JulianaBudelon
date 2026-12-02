@@ -136,7 +136,7 @@ export async function POST(req: Request) {
     }
     case "pedidoStatus": {
       if (!statusPedidoValido(b.status)) return erro("Status inválido.");
-      // Só "Verificar pagamento" → "Confirmado com o cliente" é manual; o resto vem das tarefas.
+      // Manual só até "Confirmado com o cliente" (Verificar pagamento → Pagamento confirmado → Confirmado); o resto vem das tarefas.
       const { data: atualPed } = await sb.from("enc_pedido").select("status").eq("id", id).maybeSingle();
       const de = (atualPed as { status: PedidoStatus } | null)?.status;
       if (!de) return erro("Pedido não encontrado.", 404);

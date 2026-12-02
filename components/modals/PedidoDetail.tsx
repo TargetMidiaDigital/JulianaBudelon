@@ -19,6 +19,7 @@ import { statusInfo } from "@/lib/theme";
 import TreeGuides from "../ui/TreeGuides";
 import RelatorioOrdem from "./RelatorioOrdem";
 import FecharMobile from "../ui/FecharMobile";
+import AtendimentoReposicao from "./AtendimentoReposicao";
 
 const dataHora = (iso?: string) =>
   iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "—";
@@ -123,6 +124,8 @@ function Body({ p, onClose }: { p: Pedido; onClose: () => void }) {
                 <p style={css("margin:0; font-size:12px; color:#9398A6; line-height:1.5;")}>Ciclo da reposição: produção fabrica → expedição separa por loja → cada loja confere o que recebeu. Alguma tarefa iniciada → Em andamento; as três etapas concluídas → Concluída.</p>
               </div>
             )}
+
+            <AtendimentoReposicao pedido={p} produtos={produtos} />
 
             <div style={css("margin-top:18px; padding-top:18px; border-top:1px solid #F0F1F4;")}>
               <div className="m-wrap" style={css("display:flex; align-items:center; gap:10px; margin-bottom:12px;")}>

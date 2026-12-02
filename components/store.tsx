@@ -109,6 +109,10 @@ type Store = {
   escopoProprio: Record<string, boolean>;
   setEscopoProprio: (next: Record<string, boolean>) => void;
   ownScopeOnly: boolean;
+  /** Lojas a que o cargo do usuário está restrito ([] = todas). */
+  lojasRestritas: string[];
+  lojasDoCargo: Record<string, string[]>;
+  setLojasDoCargo: (next: Record<string, string[]>) => void;
   /** Cargos cadastrados, na ordem de exibição (Administrador primeiro). */
   cargos: CargoDef[];
   /** Cria um cargo (começa sem acesso a nenhuma tela). */
@@ -442,6 +446,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   })();
   const canEditPage = (page: ScreenPage): boolean => isAdmin || nivelDaTela(page) === "editar";
   const ownScopeOnly = !isAdmin && (escopoProprio[currentUser.cargo] ?? DEFAULT_ESCOPO[currentUser.cargo] ?? false);
+  const lojasDoCargo = db.lojasDoCargo ?? {};
+  const lojasRestritas = isAdmin ? [] : lojasDoCargo[currentUser.cargo] ?? [];
 
   // ── navegação ──────────────────────────────────────────────────────────────
   const initialScreen = ((): ScreenPage => {
@@ -586,6 +592,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     escopoProprio,
     setEscopoProprio: (next) => { patchDb(() => ({ escopoProprio: next })); void persist("/api/acessos", "PATCH", { escopoProprio: next }); },
     ownScopeOnly,
+    lojasRestritas,
+    lojasDoCargo,
+    setLojasDoCargo: (next) => { patchDb(() => ({ lojasDoCargo: next })); void persist("/api/acessos", "PATCH", { lojasDoCargo: next }); },
 
     cargos,
     criarCargo: async (c) => {
@@ -703,7 +712,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!item || !old || !conferencia || faltamPreencher(conferencia)) return;
       aplicarUpdateTask(old, { conferencia, status: item.status });
     },
-    addTask: (t) => { patchDb((d) => ({ tasks: [t, ...d.tasks] })); void persist("/api/tarefas", "POST", { task: t }); },
+    addTask: (t) => {
+      // Registra quem criou (filtro "Criada por" nas listas). As automáticas já vêm com o log do sistema.
+      const nova: Task = t.comentarios?.length ? t : { ...t, comentarios: [logComentario(currentUser, "criou a tarefa")] };
+      patchDb((d) => ({ tasks: [nova, ...d.tasks] }));
+      void persist("/api/tarefas", "POST", { task: nova });
+    },
     removeTask: (id) => {
       patchDb((d) => {
         // Remove o id + todos os descendentes (subtarefas).
@@ -1201,17 +1215,16 @@ export function responsaveisDoScope(team: TeamMember[], scope?: string) {
   return team.filter((t) => t.ativo !== false && cargos.includes(t.cargo));
 }
 
-// Ordem dos grupos/colunas. "validada" é omitida de propósito (oculta no front); statusInfo ainda a define.
+// Ordem dos grupos/colunas. Tarefa não tem mais "validada": "Concluída" é o fim (fica oculta por padrão).
 export const STATUS_ORDER: TaskStatus[] = ["verificar", "em andamento", "atrasada", "concluida"];
-/** Status que uma pessoa pode escolher: "Atrasada" é só do sistema (vencimento); "Validada" só Head/Admin. */
-/** Status que uma pessoa pode escolher: "Atrasada" é só do sistema (vencimento); "Validada" só Head/Admin.
+/** Status que uma pessoa pode escolher: "Atrasada" é só do sistema (vencimento). "Concluída" é o último.
  *  Expedição não tem "Em produção": vai direto de A verificar para Concluída. */
-export const statusEscolhiveis = (canSeeAll: boolean, expedicao = false /* Expedição ou Unidades */): TaskStatus[] =>
-  (["verificar", "em andamento", "concluida", "validada"] as TaskStatus[]).filter((s) => (canSeeAll || s !== "validada") && (!expedicao || s !== "em andamento"));
-/** Próximo status do fluxo (A verificar → Em produção → Concluída → Validada), entre os que a pessoa
+export const statusEscolhiveis = (_canSeeAll: boolean, expedicao = false /* Expedição ou Unidades */): TaskStatus[] =>
+  (["verificar", "em andamento", "concluida"] as TaskStatus[]).filter((s) => !expedicao || s !== "em andamento");
+/** Próximo status do fluxo (A verificar → Em produção → Concluída), entre os que a pessoa
  *  pode escolher (`opcoes` = statusEscolhiveis). "Atrasada" segue para Concluída. null = fim do fluxo. */
 export const proximoStatusTarefa = (atual: TaskStatus, opcoes: TaskStatus[], encomendaLoja = false): TaskStatus | null => {
-  const fluxo: TaskStatus[] = ["verificar", "em andamento", "concluida", "validada"];
+  const fluxo: TaskStatus[] = ["verificar", "em andamento", "concluida"];
   // Atrasada: produção segue para Concluída; encomenda da loja (ainda não recebida) para Recebido.
   const i = atual === "atrasada" ? fluxo.indexOf(encomendaLoja ? "verificar" : "em andamento") : fluxo.indexOf(atual);
   if (i < 0) return null;

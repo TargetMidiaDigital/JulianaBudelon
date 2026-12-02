@@ -17,7 +17,7 @@ import FiltroMenu, { type FiltroTipo, type FiltroOpt } from "./ui/FiltroMenu";
  *  - Status/Prioridade → globalStatus/globalPrio ("" = sem filtro).
  */
 export default function FiltroTarefas() {
-  const { screen, team, workspace, globalGestor, setGlobalGestor, globalStatus, setGlobalStatus, globalPrio, setGlobalPrio, globalLocal, setGlobalLocal, ownScopeOnly } = useApp();
+  const { screen, team, workspace, globalGestor, setGlobalGestor, globalStatus, setGlobalStatus, globalPrio, setGlobalPrio, globalLocal, setGlobalLocal, ownScopeOnly, lojasRestritas } = useApp();
 
   // Responsáveis elegíveis: os cargos do setor da tela atual.
   const setorId = spacesTree.find((sp) => sp.children.some((k) => k.page === screen))?.id ?? "operacional";
@@ -28,13 +28,13 @@ export default function FiltroTarefas() {
     { id: "todos", label: "Todos", cor: "#9398A6", ini: "JB", foto: workspace.logo || "/logo-2.png" },
     ...membros.map((m) => ({ id: m.id, label: m.nome, cor: m.cor, ini: m.ini, foto: m.foto as string | undefined })),
   ];
-  const optsStatus: FiltroOpt[] = [{ id: "", label: "Todos os status", cor: "#9398A6" }, ...[...statusDaLista(pageSemProducao(screen)), "validada" as const].map((s) => ({ id: s, label: statusInfo[s].label, cor: statusInfo[s].dot }))];
+  const optsStatus: FiltroOpt[] = [{ id: "", label: "Todos os status", cor: "#9398A6" }, ...statusDaLista(pageSemProducao(screen)).map((s) => ({ id: s, label: statusInfo[s].label, cor: statusInfo[s].dot }))];
   const optsPrio: FiltroOpt[] = [{ id: "", label: "Todas as prioridades", cor: "#9398A6" }, ...PRIO_ORDER.map((p) => ({ id: p, label: prioInfo[p].label, cor: prioInfo[p].dot }))];
 
   const soLojas = pageSemProducao(screen);
   const optsLocal: FiltroOpt[] = [
     { id: "", label: "Todas as lojas", cor: "#9398A6" },
-    ...LOCAIS_ESTOQUE.filter((l) => !soLojas || l.id !== "fabrica").map((l) => ({ id: l.id, label: l.label, cor: corDoLocal(l.id) })),
+    ...LOCAIS_ESTOQUE.filter((l) => (!soLojas || l.id !== "fabrica") && (!lojasRestritas.length || lojasRestritas.includes(l.id))).map((l) => ({ id: l.id, label: l.label, cor: corDoLocal(l.id) })),
   ];
 
   const tipos: FiltroTipo[] = [
