@@ -7,10 +7,11 @@ import { ACCENT, statusInfo } from "@/lib/theme";
 import type { Task } from "@/lib/types";
 import { LOCAIS_ESTOQUE, corDoLocal, nomeDoLocal } from "@/lib/estoque";
 import { rotuloEncomenda, tarefasDaPage } from "@/lib/tarefas";
-import { isoDia, itensDoPedido, linkWhatsapp, numeroPedido, resumoItens, useEncomendas, type ItemPedido, type Lead, type PedidoEncomenda } from "@/lib/encomendas";
+import { PEDIDO_STATUS, isoDia, itensDoPedido, linkWhatsapp, numeroPedido, resumoItens, useEncomendas, type ItemPedido, type Lead, type PedidoEncomenda } from "@/lib/encomendas";
 import { proximoStatusTarefa, statusEscolhiveis, useApp } from "../store";
 import { Foto } from "../encomendas/FunilEncomenda";
 import EstoqueEncomendasLoja from "../encomendas/EstoqueEncomendasLoja";
+import AgendaEncomendas, { min as minutos } from "../encomendas/AgendaEncomendas";
 import { LinkWhatsapp } from "../ui/BotaoWhatsapp";
 import { Svg } from "../ui/Svg";
 import Hoverable from "../ui/Hoverable";
@@ -46,7 +47,7 @@ export default function LojaEncomendas() {
   const mobile = useIsMobile();
   const editavel = canEditPage("lojas-encomendas");
   const opcoes = statusEscolhiveis(canSeeAll, false); // A verificar → Recebido → Entregue (→ Validado)
-  const [aba, setAba] = useState<"pendentes" | "concluidas" | "estoque">("pendentes");
+  const [aba, setAba] = useState<"pendentes" | "agenda" | "concluidas" | "estoque">("pendentes");
   const [lojaEscolhida, setLoja] = useState<string>("");
   // Usuário de uma loja só (ex.: Loja Pagani): a tela fica fixa nela.
   const lojaFixa = lojasRestritas.length === 1 ? lojasRestritas[0] : "";
@@ -224,6 +225,7 @@ export default function LojaEncomendas() {
       <div style={css("display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;")}>
         <div style={css("display:flex; gap:8px; overflow-x:auto; scrollbar-width:none;")}>
           {chip(aba === "pendentes", () => setAba("pendentes"), <>Para entregar <span style={css("color:#9398A6;")}>{pendentes.length}</span></>)}
+          {chip(aba === "agenda", () => setAba("agenda"), <>Agenda</>, "#2F80ED")}
           {chip(aba === "concluidas", () => setAba("concluidas"), <>Entregues <span style={css("color:#9398A6;")}>{concluidas.length}</span></>, "#1B7F4D")}
           {chip(aba === "estoque", () => setAba("estoque"), <>Estoque × encomendas</>, "#7C3AED")}
         </div>
@@ -266,6 +268,20 @@ export default function LojaEncomendas() {
         </section>
       )))}
       {aba === "estoque" && <EstoqueEncomendasLoja loja={loja} />}
+      {aba === "agenda" && (
+        <div style={css("margin-top:14px;")}>
+          <AgendaEncomendas
+            embutido
+            legenda={PEDIDO_STATUS.filter((s) => s.key !== "Verificar pagamento" && s.key !== "Pagamento confirmado").map((s) => ({ cor: s.agenda, rotulo: s.key }))}
+            eventos={filtrados.filter((i) => i.iso).map((i) => {
+              const st = i.p ? PEDIDO_STATUS.find((s) => s.key === i.p!.status) : undefined;
+              const lista = i.itens?.length ? i.itens.map((x) => `${x.quantidade}× ${x.produtoNome}`).join(", ") : `${i.qtd ? `${i.qtd}× ` : ""}${i.produto}`;
+              return { id: i.t.id, data: i.iso, ini: minutos(i.hora || "09:00"), fim: minutos(i.hora || "09:00") + 60, cor: st?.agenda ?? statusInfo[i.t.status].dot, foto: i.foto, titulo: lista, sub: `${i.cliente || "Cliente"} · ${rotuloEncomenda(i.t.status, i.t) ?? statusInfo[i.t.status].label}` };
+            })}
+            onAbrir={(e) => setTaskDetailOpen(e.id)}
+          />
+        </div>
+      )}
       {aba === "concluidas" && (concluidas.length === 0 ? vazio("Nenhuma encomenda entregue") : <div style={css("margin-top:18px;")}>{grade(concluidas)}</div>)}
     </div>
   );

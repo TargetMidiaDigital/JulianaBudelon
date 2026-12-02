@@ -74,7 +74,8 @@ export default function TaskForm() {
   const submit = () => {
     if (!valido || !prio || !resp) return;
     const categoria = categoriaDaPage(screen); // Produção ou Expedição, conforme a tela aberta
-    const tipoFinal = tipo || (screen === "expedicao" ? "Expedição" : screen === "unidades" ? "Recebimento" : screen === "lojas-encomendas" ? "Encomenda" : undefined);
+    // O tipo vem do setor da tela (não é escolhido no formulário).
+    const tipoFinal = screen === "expedicao" ? "Expedição" : screen === "unidades" ? "Recebimento" : screen === "lojas-encomendas" ? "Encomenda" : screen === "listaview" ? "Produção" : tipo || undefined;
 
     const t: Task = {
       id: `t-${Date.now()}`,
@@ -233,20 +234,6 @@ export default function TaskForm() {
               <p style={css("margin:5px 0 0; font-size:11.5px; color:#9398A6;")}>Ao concluir, a expedição registra o que foi separado de cada produto (como nas expedições da reposição).</p>
             </Field>
           )}
-          <Field label="Tipo">
-            <Menu trigger={(tg) => (
-              <SelectBox onClick={tg} placeholder={!tipo}>
-                <span style={{ flex: 1 }}>{tipo || "Selecionar tipo (opcional)"}</span>
-              </SelectBox>
-            )} z={70} width={220}>
-              {(c) => (
-                <>
-                  <MenuItem checked={!tipo} onClick={() => { setTipo(""); c(); }}><span style={{ flex: 1, color: "#9398A6" }}>Sem tipo</span></MenuItem>
-                  {TIPOS_TAREFA.map((tp) => (<MenuItem key={tp} checked={tipo === tp} onClick={() => { setTipo(tp); c(); }}><span style={{ flex: 1 }}>{tp}</span></MenuItem>))}
-                </>
-              )}
-            </Menu>
-          </Field>
           <Field label="Status" req>
             <Menu trigger={(tg) => (
               <SelectBox onClick={tg}>

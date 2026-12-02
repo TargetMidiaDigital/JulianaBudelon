@@ -15,7 +15,7 @@ import CommentEditor from "../ui/CommentEditor";
 import CampoExpansivel from "../ui/CampoExpansivel";
 import CommentBody from "../ui/CommentBody";
 import LogLine from "../ui/LogLine";
-import { DEFAULT_DUE_TIME } from "@/lib/format";
+import { DEFAULT_DUE_TIME, daysUntil } from "@/lib/format";
 import { PRIO_ORDER, gestorOf, responsaveisDoScope, proximoStatusTarefa, statusEscolhiveis, useApp } from "../store";
 import { pedidoStatusInfo } from "@/lib/pedido";
 import { ehEncomendaLoja, ehExpedicao, ehProducao, rotuloEncomenda, semEtapaDoMeio } from "@/lib/tarefas";
@@ -119,80 +119,99 @@ function TaskDetailBody({ t }: { t: Task }) {
                 {linkCopied ? "Link copiado!" : "Copiar link"}
               </Hoverable>
             </div>
-            <div style={css("display:flex; flex-direction:column; gap:2px;")}>
-              <Row label="Data criada"><span style={css("font-size:13.5px; font-weight:600; color:#5B6472;")}>{t.criada}{t.criadaHora ? ` ${t.criadaHora}` : ""}</span></Row>
-              <Row label="Status">
-                <Menu trigger={(tg) => (
-                  <span onClick={tg} style={css(`display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; padding:5px 11px; border-radius:7px; cursor:pointer; background:${statusInfo[t.status].bg}; color:${statusInfo[t.status].fg};`)}><span style={css(`width:7px; height:7px; border-radius:50%; background:${statusInfo[t.status].dot};`)} />{nomeStatus(t.status)}<Svg size={11} sw={2.4} style={css("flex:none; opacity:.6;")}><path d="m6 9 6 6 6-6" /></Svg></span>
-                )} width={190} z={64}>
-                  {(c) => statusOpts.map((s) => (<MenuItem key={s} checked={t.status === s} onClick={() => { updateTask(t.id, { status: s }); c(); }}><span style={css(`width:9px; height:9px; border-radius:50%; background:${statusInfo[s].dot};`)} /><span style={{ flex: 1 }}>{nomeStatus(s)}</span></MenuItem>))}
-                </Menu>
-                {podeAvancar && proximo && (
-                  <Hoverable as="button" onClick={() => updateTask(t.id, { status: proximo })} title={`Avançar para "${nomeStatus(proximo)}"`} s={css(`display:inline-flex; align-items:center; gap:5px; height:28px; padding:0 10px 0 8px; margin-left:4px; border:1px solid ${statusInfo[proximo].dot}55; background:#fff; color:${statusInfo[proximo].fg}; border-radius:7px; cursor:pointer; font-size:12px; font-weight:700;`)} hover={`background:${statusInfo[proximo].bg}`}>
-                    <Svg size={13} sw={2.6}><path d="m9 6 6 6-6 6" /></Svg>
-                    {nomeStatus(proximo)}
-                  </Hoverable>
-                )}
-              </Row>
-              <Row label="Prioridade">
-                <Menu trigger={(tg) => (
-                  <span onClick={tg} style={css(`display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:700; color:${prioInfo[t.prio].fg}; cursor:pointer; padding:5px 9px; border-radius:7px;`)}><Svg size={14}><path d="M5 21V4h11l-2.2 4 2.2 4H5" /></Svg>{prioInfo[t.prio].label}<Svg size={11} sw={2.4} style={css("flex:none; opacity:.45;")}><path d="m6 9 6 6 6-6" /></Svg></span>
-                )} width={160} z={64}>
-                  {(c) => PRIO_ORDER.map((p) => (<MenuItem key={p} checked={t.prio === p} onClick={() => { updateTask(t.id, { prio: p }); c(); }}><Svg size={13} stroke={prioInfo[p].dot}><path d="M5 21V4h11l-2.2 4 2.2 4H5" /></Svg><span style={{ flex: 1 }}>{prioInfo[p].label}</span></MenuItem>))}
-                </Menu>
-              </Row>
-              <Row label="Responsável">
+            {/* 1) O que se usa para agir: status, prioridade e prazo. */}
+            <div style={css("display:flex; align-items:center; gap:8px; flex-wrap:wrap;")}>
+              <Menu trigger={(tg) => (
+                <span onClick={tg} title="Status" style={css(`display:inline-flex; align-items:center; gap:7px; height:34px; box-sizing:border-box; font-size:13px; font-weight:800; padding:0 12px; border-radius:9px; cursor:pointer; background:${statusInfo[t.status].bg}; color:${statusInfo[t.status].fg};`)}><span style={css(`width:8px; height:8px; border-radius:50%; background:${statusInfo[t.status].dot};`)} />{nomeStatus(t.status)}<Svg size={12} sw={2.4} style={css("flex:none; opacity:.6;")}><path d="m6 9 6 6 6-6" /></Svg></span>
+              )} width={190} z={64}>
+                {(c) => statusOpts.map((s) => (<MenuItem key={s} checked={t.status === s} onClick={() => { updateTask(t.id, { status: s }); c(); }}><span style={css(`width:9px; height:9px; border-radius:50%; background:${statusInfo[s].dot};`)} /><span style={{ flex: 1 }}>{nomeStatus(s)}</span></MenuItem>))}
+              </Menu>
+              {podeAvancar && proximo && (
+                <Hoverable as="button" onClick={() => updateTask(t.id, { status: proximo })} title={`Avançar para "${nomeStatus(proximo)}"`} s={css(`display:inline-flex; align-items:center; gap:5px; height:34px; padding:0 12px 0 9px; border:1px solid ${statusInfo[proximo].dot}66; background:#fff; color:${statusInfo[proximo].fg}; border-radius:9px; cursor:pointer; font-size:12.5px; font-weight:800;`)} hover={`background:${statusInfo[proximo].bg}`}>
+                  <Svg size={13} sw={2.6}><path d="m9 6 6 6-6 6" /></Svg>
+                  {nomeStatus(proximo)}
+                </Hoverable>
+              )}
+              <span style={css("width:1px; height:22px; background:#ECEDF1; margin:0 2px;")} />
+              <Menu trigger={(tg) => (
+                <span onClick={tg} title="Prioridade" style={css(`display:inline-flex; align-items:center; gap:6px; height:34px; box-sizing:border-box; font-size:13px; font-weight:700; color:${prioInfo[t.prio].fg}; cursor:pointer; padding:0 11px; border-radius:9px; border:1px solid #ECEDF1; background:#fff;`)}><Svg size={14}><path d="M5 21V4h11l-2.2 4 2.2 4H5" /></Svg>{prioInfo[t.prio].label}<Svg size={11} sw={2.4} style={css("flex:none; opacity:.45;")}><path d="m6 9 6 6 6-6" /></Svg></span>
+              )} width={160} z={64}>
+                {(c) => PRIO_ORDER.map((p) => (<MenuItem key={p} checked={t.prio === p} onClick={() => { updateTask(t.id, { prio: p }); c(); }}><Svg size={13} stroke={prioInfo[p].dot}><path d="M5 21V4h11l-2.2 4 2.2 4H5" /></Svg><span style={{ flex: 1 }}>{prioInfo[p].label}</span></MenuItem>))}
+              </Menu>
+              {(() => {
+                const feita = t.status === "concluida" || t.status === "validada";
+                const d = daysUntil(t.venc, new Date());
+                const rel = d == null ? "" : d === 0 ? "Hoje" : d === 1 ? "Amanhã" : d === -1 ? "Ontem" : d < 0 ? `${-d} dias atrás` : `em ${d} dias`;
+                const atras = !feita && d != null && d < 0;
+                const cor = atras ? "#CC3338" : !feita && d === 0 ? "#C25712" : "#3A3F4C";
+                return (
+                  <DatePicker date={t.venc} time={t.vencHora} align="left" z={66} onSave={(dt, h) => updateTask(t.id, { venc: dt, vencHora: h })} trigger={(toggle) => (
+                    <Hoverable onClick={toggle} title="Data de vencimento" s={css(`display:inline-flex; align-items:center; gap:7px; height:34px; box-sizing:border-box; font-size:13px; font-weight:700; color:${cor}; cursor:pointer; padding:0 11px; border-radius:9px; border:1px solid ${atras ? "#F5C6C7" : "#ECEDF1"}; background:${atras ? "#FDECEC" : "#fff"};`)} hover="filter:brightness(0.98)">
+                      <Svg size={14}><rect x="3" y="4.5" width="18" height="16" rx="2.2" /><path d="M3 9h18M8 3v3M16 3v3" /></Svg>
+                      {rel && <span>{atras ? `Atrasada · ${rel}` : rel}</span>}
+                      <span style={css("font-weight:600; color:#7A8090;")}>{t.venc} · {t.vencHora || DEFAULT_DUE_TIME}</span>
+                    </Hoverable>
+                  )} />
+                );
+              })()}
+            </div>
+
+            {/* 2) Cartões: o que é a tarefa (produto, loja, estoque) e quem faz. */}
+            <div className="m-grid-1" style={css("display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-top:16px;")}>
+              {(t.local || (ehProducao(t) && linhasDaTarefa(t).length > 0)) && (() => {
+                const ls = linhasDaTarefa(t);
+                const loja = t.local && t.local !== "fabrica" ? LOCAIS_ESTOQUE.find((l) => l.id === t.local) : undefined;
+                const qtd = ls.reduce((s, l) => s + (l.pedido ?? 0), 0);
+                return (
+                  <Cartao titulo={ehProducao(t) ? "Produção" : ehExpedicao(t) ? "Envio" : "Loja"}>
+                    <div style={css("display:flex; align-items:center; gap:8px; flex-wrap:wrap;")}>
+                      {t.local && <UnidadePill local={t.local} />}
+                      {qtd > 0 && <span style={css("font-size:13px; font-weight:800; color:#1B1B28;")}>{qtd} un.{ehProducao(t) ? " a produzir" : ehExpedicao(t) ? " a separar" : ""}</span>}
+                    </div>
+                    {ehProducao(t) && ls.length > 0 && (
+                      <div style={css("display:flex; flex-direction:column; gap:5px; margin-top:10px; padding-top:10px; border-top:1px dashed #ECEDF1;")}>
+                        <span style={css("font-size:11px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; color:#9398A6;")}>Estoque atual</span>
+                        {ls.map((l) => {
+                          const p = produtos.find((x) => x.id === l.produtoId);
+                          const fab = p ? qtdEm(p.quantidades, "fabrica") : 0;
+                          return (
+                            <div key={l.produtoId} style={css("display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; font-size:13px;")}>
+                              {ls.length > 1 && <span style={css("font-weight:700; color:#3A3F4C;")}>{p?.nome ?? "Produto"}</span>}
+                              <span><b style={css(`font-size:15px; color:${fab > 0 ? "#1B7F4D" : "#CC3338"};`)}>{fab}</b> <span style={css("color:#7A8090; font-weight:600;")}>na Fábrica</span></span>
+                              {loja && p && <span><b style={css("font-size:15px; color:#1B1B28;")}>{qtdEm(p.quantidades, loja.id)}</b> <span style={css("color:#7A8090; font-weight:600;")}>em {loja.label}</span></span>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </Cartao>
+                );
+              })()}
+              <Cartao titulo="Responsável">
                 {podeTrocarResp() ? (
                   <Menu trigger={(tg) => (
-                    <span onClick={tg} style={css("display:inline-flex; align-items:center; gap:8px; cursor:pointer; padding:4px 9px 4px 4px; border-radius:999px;")}><Avatar ini={g.ini} cor={g.cor} src={g.foto} size={24} fontSize={10.5} /><span style={css("font-size:13.5px; font-weight:600;")}>{g.nome}</span><Svg size={11} sw={2.4} stroke="#9398A6" style={css("flex:none;")}><path d="m6 9 6 6 6-6" /></Svg></span>
+                    <span onClick={tg} style={css("display:inline-flex; align-items:center; gap:8px; cursor:pointer; padding:2px 8px 2px 2px; border-radius:999px;")}><Avatar ini={g.ini} cor={g.cor} src={g.foto} size={28} fontSize={11} /><span style={css("font-size:14px; font-weight:700;")}>{g.nome}</span><Svg size={11} sw={2.4} stroke="#9398A6" style={css("flex:none;")}><path d="m6 9 6 6 6-6" /></Svg></span>
                   )} width={180} z={64}>
                     {(c) => responsaveisDoScope(team, t.categoria).map((m) => (<MenuItem key={m.id} checked={t.gestor === m.id} onClick={() => { updateTask(t.id, { gestor: m.id }); c(); }}><Avatar ini={m.ini} cor={m.cor} src={m.foto} size={22} fontSize={10} /><span style={{ flex: 1 }}>{m.nome}</span></MenuItem>))}
                   </Menu>
                 ) : (
-                  <span style={css("display:inline-flex; align-items:center; gap:8px; padding:4px 9px 4px 4px;")}><Avatar ini={g.ini} cor={g.cor} src={g.foto} size={24} fontSize={10.5} /><span style={css("font-size:13.5px; font-weight:600;")}>{g.nome}</span></span>
+                  <span style={css("display:inline-flex; align-items:center; gap:8px;")}><Avatar ini={g.ini} cor={g.cor} src={g.foto} size={28} fontSize={11} /><span style={css("font-size:14px; font-weight:700;")}>{g.nome}</span></span>
                 )}
-              </Row>
-              {t.local && <Row label="Loja"><UnidadePill local={t.local} /></Row>}
-              <Row label="Tipo">
-                <EditableTitle value={t.tipo ?? ""} placeholder="Sem tipo" onSave={(v) => updateTask(t.id, { tipo: v })} textStyle="font-size:13.5px; font-weight:600; color:#3A3F4C;" />
-              </Row>
+                {t.tipo && <div style={css("margin-top:8px; font-size:12px; color:#7A8090; font-weight:600;")}>Tarefa de {t.tipo.toLowerCase()}</div>}
+              </Cartao>
               {pedido && (
-                <Row label="Lista de reposição">
-                  <span style={css("display:inline-flex; align-items:center; gap:8px; min-width:0;")}>
-                    <span style={css("font-size:13.5px; font-weight:700; color:#1B1B28; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;")}>{pedido.titulo}</span>
+                <Cartao titulo="Lista de reposição">
+                  <div style={css("display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;")}>
+                    <span style={css("font-size:13.5px; font-weight:700; color:#1B1B28;")}>{pedido.titulo}</span>
                     <span style={css(`display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:7px; background:${pedidoStatusInfo(pedido.status).bg}; color:${pedidoStatusInfo(pedido.status).fg};`)}><span style={css(`width:6px; height:6px; border-radius:50%; background:${pedidoStatusInfo(pedido.status).dot};`)} />{pedidoStatusInfo(pedido.status).label}</span>
-                  </span>
-                </Row>
+                  </div>
+                </Cartao>
               )}
-              <Row label="Última atualização"><span style={css("font-size:13.5px; font-weight:600; color:#5B6472;")}>{t.atualizada ? `${t.atualizada}${t.atualizadaHora ? ` ${t.atualizadaHora}` : ""}` : "—"}</span></Row>
-              {/* Produção: quanto já existe do produto (estoque da Fábrica e, se for para uma loja, o da loja). */}
-              {ehProducao(t) && (() => {
-                const ls = linhasDaTarefa(t);
-                if (!ls.length) return null;
-                const loja = t.local && t.local !== "fabrica" ? LOCAIS_ESTOQUE.find((l) => l.id === t.local) : undefined;
-                return (
-                  <Row label="Estoque">
-                    <span style={css("display:flex; flex-direction:column; gap:3px; padding:4px 9px;")}>
-                      {ls.map((l) => {
-                        const p = produtos.find((x) => x.id === l.produtoId);
-                        const fab = p ? qtdEm(p.quantidades, "fabrica") : 0;
-                        return (
-                          <span key={l.produtoId} style={css("font-size:13px; font-weight:600; color:#3A3F4C;")}>
-                            {ls.length > 1 && <span style={css("color:#7A8090; font-weight:600;")}>{p?.nome ?? "Produto"}: </span>}
-                            <b style={css(`color:${fab > 0 ? "#1B7F4D" : "#CC3338"};`)}>{fab} un.</b> na Fábrica
-                            {loja && p && <span style={css("color:#7A8090;")}> · {qtdEm(p.quantidades, loja.id)} un. em {loja.label}</span>}
-                          </span>
-                        );
-                      })}
-                    </span>
-                  </Row>
-                );
-              })()}
-              <Row label="Data de vencimento">
-                <DatePicker date={t.venc} time={t.vencHora} align="left" z={66} onSave={(d, h) => updateTask(t.id, { venc: d, vencHora: h })} trigger={(toggle) => (
-                  <Hoverable onClick={toggle} s={css("display:inline-flex; align-items:center; gap:7px; font-size:13.5px; font-weight:700; color:#5B6472; cursor:pointer; padding:5px 9px; border-radius:7px;")} hover="background:#F2F3F6"><Svg size={14}><rect x="3" y="4.5" width="18" height="16" rx="2.2" /><path d="M3 9h18M8 3v3M16 3v3" /></Svg>{t.venc} {t.vencHora || DEFAULT_DUE_TIME}</Hoverable>
-                )} />
-              </Row>
+            </div>
+
+            {/* 3) Registro: quando foi criada e mexida pela última vez. */}
+            <div style={css("margin-top:12px; font-size:12px; color:#9398A6; font-weight:600;")}>
+              Criada em {t.criada}{t.criadaHora ? ` às ${t.criadaHora}` : ""}{t.atualizada ? ` · atualizada em ${t.atualizada}${t.atualizadaHora ? ` às ${t.atualizadaHora}` : ""}` : ""}
             </div>
             {/* `min-height` (e não `min-height:0`) é o que garante a Descrição legível. */}
             <Conferencia t={t} />
@@ -258,10 +277,10 @@ function TaskDetailBody({ t }: { t: Task }) {
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Cartao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
-    <div style={css("display:flex; align-items:center; gap:14px; padding:9px 0;")}>
-      <span style={css("width:120px; flex:none; font-size:13px; color:#7A8090; font-weight:600;")}>{label}</span>
+    <div style={css("border:1px solid #ECEDF1; border-radius:12px; padding:12px 14px; background:#FCFCFD; min-width:0;")}>
+      <div style={css("font-size:11px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; color:#9398A6; margin-bottom:8px;")}>{titulo}</div>
       {children}
     </div>
   );

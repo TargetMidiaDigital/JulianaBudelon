@@ -14,7 +14,6 @@ import BotaoAvancar from "../ui/BotaoAvancar";
 import { LinkWhatsapp } from "../ui/BotaoWhatsapp";
 import { IconeLinkPedido } from "../encomendas/LinkAcompanhamento";
 import { useMensagemConfirmacao } from "../encomendas/useStatusPedido";
-import CalendarioEncomendas from "../encomendas/CalendarioEncomendas";
 
 
 /** Encomendas → CRM: um cartão por pedido, nas colunas do status do pedido (como o CRM do Cachorrão). */
@@ -29,9 +28,6 @@ export default function EncCrm() {
   const [recolhidas, setRecolhidas] = useState<Record<string, boolean>>({});
   const mobile = useIsMobile();
   const [abaStatus, setAbaStatus] = useState<PedidoStatus>("Verificar pagamento");
-  // Calendário (retiradas por dia, como a agenda de postagens) ou Quadro (colunas por status). A escolha fica salva.
-  const [vista, setVistaState] = useState<"calendario" | "quadro">(() => { try { return localStorage.getItem("jb.enc.vista") === "quadro" ? "quadro" : "calendario"; } catch { return "calendario"; } });
-  const setVista = (v: "calendario" | "quadro") => { setVistaState(v); try { localStorage.setItem("jb.enc.vista", v); } catch { /* ignore */ } };
 
   const q = busca.trim().toLowerCase();
   const dig = normalizePhone(busca);
@@ -106,22 +102,10 @@ export default function EncCrm() {
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome ou telefone…" style={css("width:100%; box-sizing:border-box; border:1px solid #E2E3E9; border-radius:10px; padding:9px 12px 9px 33px; font-size:13px; outline:none; background:#fff;")} />
         </div>
         <span style={css("font-size:12.5px; font-weight:700; color:#9398A6;")}>{visiveis.length} pedido{visiveis.length === 1 ? "" : "s"}</span>
-        <span style={{ flex: 1 }} />
-        <div role="tablist" aria-label="Visualização" style={css("display:inline-flex; gap:3px; background:#EDEEF2; border-radius:10px; padding:3px;")}>
-          {([["calendario", "Calendário"], ["quadro", "Quadro por status"]] as const).map(([v, r]) => (
-            <button key={v} role="tab" aria-selected={vista === v} onClick={() => setVista(v)} style={css(`border:none; cursor:pointer; font-size:13px; font-weight:700; padding:7px 13px; border-radius:8px; background:${vista === v ? "#fff" : "transparent"}; color:${vista === v ? "#1B1B28" : "#5B6472"}; box-shadow:${vista === v ? "0 1px 2px rgba(16,24,40,.10)" : "none"};`)}>{r}</button>
-          ))}
-        </div>
       </div>
 
-      {vista === "calendario" && (
-        <div className="m-pad" style={css("flex:1; min-height:0; padding:0 30px 24px; display:flex; flex-direction:column;")}>
-          <CalendarioEncomendas pedidos={visiveis} leadDe={leadDe} onAbrir={(p) => setAberto({ lead: p.leadId, pedido: p.id })} />
-        </div>
-      )}
-
       {/* Celular: as colunas de 290px não cabem — vira abas por status + lista vertical. */}
-      {vista === "quadro" && mobile && (
+      {mobile && (
         <div style={css("flex:1; min-height:0; display:flex; flex-direction:column;")}>
           <div className="m-pad" style={css("flex:none; display:flex; gap:7px; overflow-x:auto; padding:0 30px 10px; scrollbar-width:none;")}>
             {PEDIDO_STATUS.map((st) => {
@@ -142,7 +126,7 @@ export default function EncCrm() {
         </div>
       )}
 
-      {vista === "quadro" && !mobile && <div className="m-pad" style={css("flex:1; min-height:0; padding:0 30px 24px; display:flex; flex-direction:column;")}>
+      {!mobile && <div className="m-pad" style={css("flex:1; min-height:0; padding:0 30px 24px; display:flex; flex-direction:column;")}>
         <div style={css("flex:1; min-height:0; overflow-x:auto; overflow-y:hidden; padding:8px 0 8px;")}>
           <div style={css("display:flex; gap:16px; height:100%; align-items:flex-start;")}>
             {PEDIDO_STATUS.map((st) => {
