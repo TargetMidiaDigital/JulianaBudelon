@@ -44,7 +44,7 @@ function TaskDetailBody({ t }: { t: Task }) {
   };
   const pedido = t.pedidoId ? pedidos.find((p) => p.id === t.pedidoId) : undefined;
   const statusOpts: TaskStatus[] = statusEscolhiveis(canSeeAll, semEtapaDoMeio(t)); // sem "Atrasada"; Expedição e Unidades sem "Em produção"
-  const nomeStatus = (s: TaskStatus) => rotuloEncomenda(s, t) ?? statusInfo[s].label; // Encomendas da loja: Recebido / Entregue / Validado
+  const nomeStatus = (s: TaskStatus) => rotuloEncomenda(s, t) ?? statusInfo[s].label; // Encomendas da loja: Aguardando / Disponível na loja / Entregue
   // Botão "›": avança para o próximo status do fluxo (A verificar → Em produção → Concluída → Validada).
   // "Atrasada" também segue para Concluída; "Validada" só para quem vê tudo (Head/Admin).
   const proximo = proximoStatusTarefa(t.status, statusOpts, ehEncomendaLoja(t));

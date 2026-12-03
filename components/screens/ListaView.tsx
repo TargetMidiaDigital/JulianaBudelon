@@ -414,8 +414,7 @@ export default function ListaView({
     <div style={css("height:100%; display:flex; flex-direction:column;")}>
       <div className="m-pad m-wrap" style={css("display:flex; align-items:center; gap:16px; padding:24px 30px 18px;")}>
         <div style={{ flex: 1 }}>
-          <h1 style={css("margin:0 0 3px; font-size:22px; font-weight:800; letter-spacing:-0.4px;")}>{titulo}</h1>
-          <p style={css("margin:0; color:#7A8090; font-size:13.5px;")}>{ts.length} tarefas{origem ? ` de ${origens.find((o) => o.key === origem)?.label.toLowerCase()}` : ""}{listGroupBy === "none" ? "" : ` · agrupadas por ${GROUP_OPTS.find((o) => o.key === listGroupBy)?.label.toLowerCase()}`}{!mostrarConcluidas && tsBase.length > ts.length ? ` · ${tsBase.length - ts.length} concluídas ocultas (botão ✓)` : ""}</p>
+          <h1 style={css("margin:0; font-size:22px; font-weight:800; letter-spacing:-0.4px;")}>{titulo}</h1>
         </div>
         {origens.length > 0 && (
           <div role="tablist" aria-label="Origem das tarefas" className="m-full" style={css("display:flex; gap:3px; background:#EDEEF2; border-radius:11px; padding:3px; flex-wrap:wrap;")}>
