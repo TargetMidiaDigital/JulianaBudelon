@@ -464,7 +464,7 @@ export async function editarPedido(sb: SB, id: string, e: EdicaoPedido, usuarioI
 
 /**
  * Exclui o pedido: guarda o retrato no histórico (com o motivo), apaga as tarefas dele que ainda
- * não foram concluídas (Produção e loja) e por fim o pedido. Entregue não se exclui.
+ * não foram concluídas (Produção, Expedição e loja) e por fim o pedido. Entregue não se exclui.
  */
 export async function excluirPedido(sb: SB, id: string, motivo: string, usuarioId: string): Promise<string | null> {
   if (!idValido(id)) return "Pedido inválido."; // o id entra no filtro das tarefas
@@ -473,7 +473,7 @@ export async function excluirPedido(sb: SB, id: string, motivo: string, usuarioI
   const p = paraPedido(data as RowPedido);
   if (!podeExcluirPedido(p)) return "Pedido entregue não pode ser excluído (a venda já foi concluída e o estoque da loja já deu baixa).";
   const { data: ct } = await sb.from("enc_contato").select("nome").eq("id", p.leadId).maybeSingle();
-  const { data: ts } = await sb.from("tarefas").select("id, status").or(`id.like.*-encp-${id},id.like.*-encl-${id}`);
+  const { data: ts } = await sb.from("tarefas").select("id, status").or(`id.like.*-encp-${id},id.like.*-ence-${id},id.like.*-encl-${id}`);
   const tarefas = (ts ?? []) as { id: string; status: string }[];
   const abertas = tarefas.filter((t) => t.status !== "concluida" && t.status !== "validada").map((t) => t.id);
   const feitas = tarefas.length - abertas.length;
@@ -522,9 +522,9 @@ export async function excluirContato(sb: SB, id: string, motivo: string, usuario
     const falha = await registrarLogPedido(sb, { pedidoId: `contato-${id}`, contatoId: id, acao: "excluiu", usuarioId, detalhe: `Contato ${quem} excluído (sem pedidos). Motivo: ${motivo}` });
     if (falha) return `Não foi possível registrar o histórico (rode a migração 0037): ${falha}`;
   }
-  // Tarefas ainda abertas dos pedidos (Produção e loja); as concluídas ficam no histórico das tarefas.
+  // Tarefas ainda abertas dos pedidos (Produção, Expedição e loja); as concluídas ficam no histórico das tarefas.
   for (const p of pedidos) {
-    const { data: ts } = await sb.from("tarefas").select("id, status").or(`id.like.*-encp-${p.id},id.like.*-encl-${p.id}`);
+    const { data: ts } = await sb.from("tarefas").select("id, status").or(`id.like.*-encp-${p.id},id.like.*-ence-${p.id},id.like.*-encl-${p.id}`);
     const abertas = ((ts ?? []) as { id: string; status: string }[]).filter((t) => t.status !== "concluida" && t.status !== "validada").map((t) => t.id);
     if (abertas.length) {
       const { error } = await sb.from("tarefas").delete().in("id", abertas);

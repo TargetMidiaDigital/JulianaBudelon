@@ -15,6 +15,8 @@ import { Svg } from "../ui/Svg";
 import Hoverable from "../ui/Hoverable";
 import Menu, { MenuItem } from "../ui/Menu";
 import { useIsMobile } from "@/lib/useIsMobile";
+import { LinkWhatsapp } from "../ui/BotaoWhatsapp";
+import { contatoDaTarefaEncomenda, linkWhatsappEncomenda, mensagemEncomendaPronta } from "@/lib/whatsapp-encomenda";
 
 /**
  * Lojas → Encomendas: as retiradas da loja com a mesma experiência da tela de tarefas da loja —
@@ -65,7 +67,7 @@ const COLUNAS: { k: Coluna; titulo: string; cor: string }[] = [
 type Item = { t: Task; p?: PedidoEncomenda; lead?: Lead; iso: string; hora: string; qtd?: number; produto: string; itens?: ItemPedido[]; foto: string | null; cliente: string; numero?: string };
 
 export default function LojaEncomendas() {
-  const { tasks, updateTask, setTaskDetailOpen, canEditPage, lojasRestritas } = useApp();
+  const { tasks, updateTask, setTaskDetailOpen, canEditPage, lojasRestritas, workspace } = useApp();
   const { pedidos, leads, produtos, produtoDe, unidadeDe, carregado, erroCarga } = useEncomendas();
   const mobile = useIsMobile();
   const editavel = canEditPage("lojas-encomendas");
@@ -153,7 +155,15 @@ export default function LojaEncomendas() {
   const clienteEl = (i: Item, grande = false) => (
     <div onClick={() => setTaskDetailOpen(i.t.id)} style={css("min-width:0; line-height:1.3; cursor:pointer;")}>
       <div style={css(`font-size:${grande ? 15 : 14}px; font-weight:800; color:#1B1B28; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;`)}>{i.cliente || "Cliente"}</div>
-      <div style={css("font-size:12.5px; color:#7A8090; font-weight:600; white-space:nowrap;")}>{i.numero ? foneBR(i.numero) : "Sem telefone"}</div>
+      <div style={css("display:flex; align-items:center; gap:7px; font-size:12.5px; color:#7A8090; font-weight:600; white-space:nowrap;")}>
+        {i.numero ? foneBR(i.numero) : "Sem telefone"}
+        {(() => {
+          // Aviso "disponível para retirada" pronto no WhatsApp (a loja revisa e envia).
+          const c = contatoDaTarefaEncomenda(i.t, pedidos, leads, dados(i).lojaNome || undefined);
+          const href = linkWhatsappEncomenda(c, workspace.nome);
+          return href ? <LinkWhatsapp href={href} mensagem={mensagemEncomendaPronta(c, workspace.nome)} para={c.cliente || foneBR(c.fone!)} size={24} /> : null;
+        })()}
+      </div>
     </div>
   );
 

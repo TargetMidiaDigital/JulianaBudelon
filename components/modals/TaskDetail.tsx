@@ -25,6 +25,9 @@ import { htmlRomaneio, imprimirRomaneio } from "@/lib/romaneio";
 import Conferencia from "../ui/Conferencia";
 import { UnidadePill } from "../screens/ListaView";
 import FecharMobile from "../ui/FecharMobile";
+import { IconeWhatsapp } from "../ui/BotaoWhatsapp";
+import { useEncomendas } from "@/lib/encomendas";
+import { contatoDaTarefaEncomenda, linkWhatsappEncomenda, mensagemEncomendaPronta } from "@/lib/whatsapp-encomenda";
 
 export default function TaskDetail() {
   const { tasks, taskDetailOpen } = useApp();
@@ -52,6 +55,11 @@ function TaskDetailBody({ t }: { t: Task }) {
   const close = () => setTaskDetailOpen(null);
   useFecharComEsc(true, close);
   const g = gestorOf(team, t.gestor);
+
+  // Encomenda da loja: WhatsApp do cliente com o aviso "disponível para retirada" já escrito.
+  const enc = useEncomendas();
+  const contatoEnc = ehEncomendaLoja(t) ? contatoDaTarefaEncomenda(t, enc.pedidos, enc.leads, LOCAIS_ESTOQUE.find((l) => l.id === t.local)?.label) : null;
+  const linkEnc = contatoEnc ? linkWhatsappEncomenda(contatoEnc, workspace.nome) : null;
 
   // Link compartilhável da tarefa — só quem está logado e com acesso consegue abrir.
   const [linkCopied, setLinkCopied] = useState(false);
@@ -113,6 +121,14 @@ function TaskDetailBody({ t }: { t: Task }) {
                   <Svg size={14} sw={2.2}><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="7" rx="1" /></Svg>
                   Romaneio
                 </Hoverable>
+              )}
+              {contatoEnc && linkEnc && (
+                <a href={linkEnc} target="_blank" rel="noreferrer" title={`Mandar no WhatsApp: "${mensagemEncomendaPronta(contatoEnc, workspace.nome)}"`} aria-label={`Avisar ${contatoEnc.cliente || "o cliente"} no WhatsApp`}
+                  style={css("flex:none; display:inline-flex; align-items:center; gap:7px; border:1px solid rgba(37,211,102,.45); background:rgba(37,211,102,.12); color:#178A43; text-decoration:none; font-size:12.5px; font-weight:800; padding:7px 12px; border-radius:9px;")}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(37,211,102,.24)"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(37,211,102,.12)"; }}>
+                  <IconeWhatsapp size={15} />
+                  WhatsApp
+                </a>
               )}
               <Hoverable as="button" onClick={copiarLink} title="Copiar link da tarefa" s={css("flex:none; display:inline-flex; align-items:center; gap:7px; border:1px solid #E2E3E9; background:#fff; color:#3A3F4C; cursor:pointer; font-size:12.5px; font-weight:700; padding:7px 12px; border-radius:9px;")} hover="background:#FAFAFB">
                 <Svg size={14} sw={2.2}><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></Svg>

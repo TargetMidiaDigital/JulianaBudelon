@@ -108,7 +108,7 @@ export function relatorioProducao(x: { pedidos: Pedido[]; tasks: Task[]; produto
     }
   }
   // Encomendas de clientes: tarefa de Produção com VENCIMENTO no período (pedido × produzido) e a
-  // tarefa da loja (recebido). Não passam por expedição.
+  // Expedição (separado, nas encomendas novas) e a tarefa da loja (recebido).
   let encomendas = 0;
   if (origem !== "reposicao") {
     const prods = x.tasks.filter((t) => ehProducao(t) && origemProducao(t) === "encomenda" && (() => { const d = isoDeBR(t.venc); return !!d && d >= x.de && d <= x.ate; })());
@@ -117,6 +117,7 @@ export function relatorioProducao(x: { pedidos: Pedido[]; tasks: Task[]; produto
       if (x.locais.length && !x.locais.includes(local)) continue;
       const pedidoId = /-encp-(.+)$/.exec(t.id)?.[1];
       const loja = pedidoId ? x.tasks.find((y) => ehEncomendaLoja(y) && y.id.endsWith(`-encl-${pedidoId}`)) : undefined;
+      const exp = pedidoId ? x.tasks.find((y) => ehExpedicao(y) && y.id.endsWith(`-ence-${pedidoId}`)) : undefined;
       let conta = false;
       for (const l of linhasDaTarefa(t)) {
         if (x.produtoId && l.produtoId !== x.produtoId) continue;
@@ -124,9 +125,11 @@ export function relatorioProducao(x: { pedidos: Pedido[]; tasks: Task[]; produto
         const p = x.produtos.find((y) => y.id === l.produtoId);
         const rec = loja ? linhasDaTarefa(loja).filter((y) => y.produtoId === l.produtoId) : [];
         const recebido = !rec.length ? undefined : rec.some((y) => y.feito == null) ? undefined : rec.reduce((s, y) => s + (y.feito ?? 0), 0);
+        const sep = exp ? linhasDaTarefa(exp).filter((y) => y.produtoId === l.produtoId) : [];
+        const separado = !exp ? null : !sep.length ? undefined : sep.some((y) => y.feito == null) ? undefined : sep.reduce((s, y) => s + (y.feito ?? 0), 0);
         const k = `enc|${local}|${l.produtoId}`;
         const a = mapa.get(k) ?? { produtoId: l.produtoId, produto: p?.nome ?? "Produto removido", categoria: p?.categoria ?? "", local, unidade: LOCAIS_ESTOQUE.find((y) => y.id === local)?.label ?? local, pedido: 0, doEstoque: 0, produzido: null, separado: null, recebido: null, reposicoes: 0, origem: "encomenda" as const };
-        mapa.set(k, { ...a, pedido: a.pedido + l.pedido, produzido: somar(a.produzido, l.feito ?? undefined), recebido: somar(a.recebido, recebido), reposicoes: a.reposicoes + 1 });
+        mapa.set(k, { ...a, pedido: a.pedido + l.pedido, produzido: somar(a.produzido, l.feito ?? undefined), separado: somar(a.separado, separado), recebido: somar(a.recebido, recebido), reposicoes: a.reposicoes + 1 });
       }
       if (conta) encomendas++;
     }

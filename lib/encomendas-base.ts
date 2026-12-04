@@ -690,6 +690,7 @@ const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").re
  * Tarefas do pedido com pagamento confirmado:
  *  - Produção (categoria "operacional"): produzir até a data/hora de retirada; com produto do Estoque,
  *    a conferência faz a conclusão somar na Fábrica.
+ *  - Expedição (categoria "expedicao"): separar e levar para a loja de retirada (sem efeito no estoque).
  *  - Lojas → Encomendas (categoria "encomenda"): a loja confere o que chegou ("Recebido" move o estoque
  *    Fábrica → loja) e entrega ao cliente; o "Entregue" no CRM dá a baixa na loja.
  */
@@ -738,7 +739,21 @@ export function tarefasDaEncomenda(
       `<p>Quando a encomenda chegar da produção, marque <strong>Recebido</strong> e confira a quantidade (entra no estoque da loja; na tela Encomendas o pedido fica <strong>Pronto para retirada</strong>). Ao entregar ao cliente, marque <strong>Entregue</strong>: o estoque da loja dá baixa e a tela Encomendas acompanha.</p>`,
     comentarios: log(),
   };
-  return [producao, lojaT];
+  // Expedição (Operacional → Expedição): separa e leva a encomenda da Fábrica para a loja de retirada.
+  // Nasce junto com a Produção e a loja; não mexe no estoque (quem move é a loja no "Recebido").
+  const expedicao: Task = {
+    ...comum,
+    id: `t-${x.base}-ence-${p.id}`,
+    titulo: `Expedição - Encomenda - ${x.cliente} - ${loja} - ${venc}`,
+    categoria: "expedicao",
+    tipo: "Expedição",
+    desc:
+      `<p><strong>Encomenda #${num}</strong> — separar e enviar para a loja <strong>${escHtml(loja)}</strong>:</p><ul>${itensLi}</ul>` +
+      `<p>O cliente retira em <strong>${venc} às ${p.hora}</strong>: a encomenda precisa chegar na loja antes disso.</p>` +
+      `<p><strong>Cliente:</strong> ${escHtml(x.cliente)}</p>`,
+    comentarios: log(),
+  };
+  return x.local === "fabrica" ? [producao, lojaT] : [producao, expedicao, lojaT];
 }
 
 /** Unidades do pedido por item do Estoque (produtos sem item de estoque ficam de fora; repetidos somam). */
