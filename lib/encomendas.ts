@@ -8,6 +8,7 @@ import {
   type LojaCadastro,
   type Acompanhamento,
   type Categoria, type Compromisso, type ConfigEncomendas, type Lead, type LeadStatus, type NovoPedido, type PedidoEncomenda, type PedidoStatus, type ProdutoEncomenda, type ResponsavelLead, type TipoEntrega,
+  HORARIO_LOJA_PADRAO,
 } from "./encomendas-base";
 
 export * from "./encomendas-base";
@@ -91,9 +92,16 @@ const noNavegador = () => typeof window !== "undefined";
 // do Supabase na página do cliente: lá só há fetch simples para /api/encomendas/publico.
 const modoAtual = (): ModoEncomendas => (noNavegador() && process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ? "banco" : "demo");
 /** Chamada JSON: autenticada no painel (supabase-browser, carregado sob demanda); simples na página pública. */
-async function api<T>(url: string, method: "GET" | "POST", body?: unknown): Promise<T> {
+/** Falha de rede (sem resposta ou demorou demais): pode tentar de novo. */
+class RedeFalhou extends Error {}
+async function api<T>(url: string, method: "GET" | "POST", body?: unknown, limiteMs?: number): Promise<T> {
   if (!paginaPublica()) return (await import("./supabase-browser")).apiJson<T>(url, method, body);
-  const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  let res: Response;
+  try {
+    res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body), signal: limiteMs && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(limiteMs) : undefined });
+  } catch {
+    throw new RedeFalhou("Conexão instável. Toque em Confirmar pedido de novo.");
+  }
   const j = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) throw new Error(j?.error || `Falha (${res.status})`);
   return j;
@@ -142,6 +150,8 @@ function lerDemo(): Estado {
     e = { ...e, produtos: e.produtos.map((p) => { const n = PRODUTOS_NATAL.find((x) => x.id === p.id); return n && p.descricao && !p.descricao.includes("\n") && n.descricao?.includes("\n") ? { ...p, descricao: n.descricao } : p; }) };
     // Lojas de retirada: vêm do cadastro único de lojas (Configurações → Lojas).
     e = { ...e, config: { ...e.config, unidades: retiradaDasLojas(lojasDemo()) } };
+    // Demo: loja sem horário de retirada configurado usa o horário padrão (senão o calendário fica todo bloqueado).
+    e = { ...e, config: { ...e.config, retiradaHorarios: Object.fromEntries(e.config.unidades.map((u) => [u.id, e.config.retiradaHorarios?.[u.id] ?? HORARIO_LOJA_PADRAO()])) } };
     // Os flyers viraram WebP (mais leves): fotos salvas com o caminho antigo .jpg são trocadas.
     return { ...e, produtos: e.produtos.map((p) => (p.foto && /^\/encomendas\/torta-[\w-]+\.jpg$/.test(p.foto) ? { ...p, foto: p.foto.replace(/\.jpg$/, ".webp") } : p)) };
   } catch {
@@ -374,8 +384,18 @@ export function useEncomendas() {
 export async function criarPedidoAutoatendimento(n: NovoPedido): Promise<PedidoEncomenda> {
   carregar();
   if (meta.modo === "banco") {
-    const r = await api<{ pedido: PedidoEncomenda }>("/api/encomendas/publico", "POST", { pedido: n });
-    return r.pedido;
+    // Até 3 tentativas de 15 s com a mesma chave: rede do celular lenta ou caída não trava a tela nem duplica o pedido.
+    let ultimo: unknown;
+    for (let t = 0; t < 3; t++) {
+      try {
+        const r = await api<{ pedido: PedidoEncomenda }>("/api/encomendas/publico", "POST", { pedido: n }, 15000);
+        return r.pedido;
+      } catch (e) {
+        ultimo = e;
+        if (!(e instanceof RedeFalhou)) throw e; // erro de validação (horário, loja…): mostra na hora
+      }
+    }
+    throw new Error(ultimo instanceof Error && ultimo.message ? ultimo.message : "Conexão instável. Toque em Confirmar pedido de novo.");
   }
   const s = carregar();
   const v = validarNovoPedido(n, s.produtos, s.config);

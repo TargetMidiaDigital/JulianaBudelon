@@ -42,6 +42,7 @@ export async function POST(req: Request) {
       numero: String(e.numero ?? "").slice(0, 20), complemento: e.complemento ? String(e.complemento).slice(0, 200) : undefined,
     } : undefined,
     data: String(n.data ?? ""), hora: String(n.hora ?? ""), nome: String(n.nome ?? ""), whatsapp: String(n.whatsapp ?? ""),
+    chave: typeof n.chave === "string" ? n.chave : undefined,
   });
   if ("erro" in r) return NextResponse.json({ error: r.erro }, { status: 400 });
   return NextResponse.json(r);

@@ -233,8 +233,17 @@ export async function lerAcompanhamento(sb: SB, id: string): Promise<Acompanhame
 // ── Pedido da página pública ─────────────────────────────────────────────────
 
 /** Valida no servidor (preço, loja, horário, antecedência), acha/cria o contato e grava o pedido. */
+async function pedidoJaGravado(sb: SB, chave: string | undefined): Promise<PedidoEncomenda | null> {
+  if (!chave || !idAcompanhamentoValido(chave)) return null;
+  const { data } = await sb.from("enc_pedido").select("*").eq("id", chave.toLowerCase()).maybeSingle();
+  return data ? paraPedido(data as RowPedido) : null;
+}
+
 export async function criarPedidoPublico(sb: SB, n: NovoPedido): Promise<{ pedido: PedidoEncomenda } | { erro: string }> {
   const [{ produtos }, cfg] = await Promise.all([lerCatalogo(sb, true), lerConfig(sb)]);
+  // Reenvio do mesmo pedido (a resposta não chegou ao celular e a cliente tocou de novo): devolve o que já foi gravado.
+  const jaGravado = await pedidoJaGravado(sb, n.chave);
+  if (jaGravado) return { pedido: jaGravado };
   const v = validarNovoPedido(n, produtos, cfg);
   if ("erro" in v) return v;
   const agora = new Date().toISOString();
@@ -259,6 +268,9 @@ export async function criarPedidoPublico(sb: SB, n: NovoPedido): Promise<{ pedid
     subtotal: pedido.subtotal, taxa: pedido.taxa, total: pedido.total, status: pedido.status, origem: pedido.origem, criado_em: agora,
   });
   if (error) {
+    // Dois envios simultâneos com a mesma chave: o outro gravou primeiro.
+    const outro = error.code === "23505" ? await pedidoJaGravado(sb, n.chave) : null;
+    if (outro) return { pedido: outro };
     console.error("[encomendas] falha ao gravar o pedido:", error.message);
     return { erro: "Não foi possível registrar o pedido. Tente de novo." };
   }

@@ -542,7 +542,8 @@ export function catalogoPorCategoria(categorias: Categoria[], produtos: ProdutoE
 
 /** Item do carrinho como a tela manda: preço e nome saem do catálogo, no servidor. */
 export type ItemNovo = { produtoId: string; quantidade: number; mensagem?: string };
-export type NovoPedido = Pick<PedidoEncomenda, "tipo" | "unidadeId" | "endereco" | "data" | "hora"> & { itens: ItemNovo[]; nome: string; whatsapp: string };
+/** `chave`: UUID gerado pela tela uma vez por pedido. Vira o id do pedido, então reenviar (conexão caiu, toque duplo) não duplica. */
+export type NovoPedido = Pick<PedidoEncomenda, "tipo" | "unidadeId" | "endereco" | "data" | "hora"> & { itens: ItemNovo[]; nome: string; whatsapp: string; chave?: string };
 
 /** Produto do carrinho que pede mais dias de preparo (decide a primeira data possível). */
 export function maiorPreparo(itens: { produtoId: string }[], produtoDe: (id: string) => ProdutoEncomenda | undefined): { dias: number; produto?: ProdutoEncomenda } {
@@ -626,9 +627,10 @@ export function validarNovoPedido(n: NovoPedido, produtos: ProdutoEncomenda[], c
 }
 
 /** Pedido novo (autoatendimento) a partir do que `validarNovoPedido` aprovou — o mesmo no demo e no servidor. */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function montarPedidoNovo(n: NovoPedido, v: Exclude<ReturnType<typeof validarNovoPedido>, { erro: string }>, leadId: string, agora: string): PedidoEncomenda {
   return {
-    id: crypto.randomUUID(), leadId, itens: v.itens, produtoId: v.itens[0].produtoId, produtoNome: v.itens[0].produtoNome, quantidade: v.quantidade,
+    id: n.chave && UUID_RE.test(n.chave) ? n.chave.toLowerCase() : crypto.randomUUID(), leadId, itens: v.itens, produtoId: v.itens[0].produtoId, produtoNome: v.itens[0].produtoNome, quantidade: v.quantidade,
     tipo: n.tipo, unidadeId: v.unidade?.id, unidadeNome: v.unidade?.nome, endereco: n.tipo === "Entrega" ? n.endereco : undefined, data: n.data, hora: n.hora,
     subtotal: v.subtotal, taxa: v.taxa, total: v.total, status: "Verificar pagamento", criadoEm: agora, origem: "autoatendimento",
   };
